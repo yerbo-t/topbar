@@ -84,6 +84,13 @@ struct DockTileView: View {
             DockEventsView(model: model, events: model.events, size: size)
                 .contextMenu { Button("Убрать события из Dock") { model.remove(tile.id) } }
                 .modifier(Reorder(model: model, id: tile.id, files: nil))
+        case .item(.weather):
+            DockWeatherView(model: model, weather: model.weather, size: size)
+                .contextMenu {
+                    Button("Выбрать город…") { model.showSettings(.dockRow) }
+                    Button("Убрать погоду из Dock") { model.remove(tile.id) }
+                }
+                .modifier(Reorder(model: model, id: tile.id, files: nil))
         case .item(.app(let app)):
             iconButton(app.name, image: model.icon(path: app.path), badge: model.badges[app.path]) { model.open(app) }
                 .contextMenu { appMenu(app, pinned: true) }

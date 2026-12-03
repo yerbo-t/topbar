@@ -43,7 +43,7 @@ final class MenuController: NSObject, NSMenuDelegate {
                 self?.window?.model.changed()
             }
             dock?.onShowSettings = { [weak self] in self?.showWindow(.dockStyle) }
-            dock?.onShowGroups = { [weak self] in self?.showWindow(.dockGroups) }
+            dock?.onShowSection = { [weak self] in self?.showWindow($0) }
             list.model.onSwitchDock = { [weak self] own in self?.useOwnDock(own) }
             list.model.onShowWindow = { [weak self] in self?.showWindow(nil) }
         }

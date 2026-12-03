@@ -31,11 +31,12 @@ final class DockModel: ObservableObject {
     @Published private(set) var timer = DockTimer()
     private var ticker: Timer?
     let events = DockEvents()
+    let weather = DockWeather()
+    var onShowSection: ((AppSection) -> Void)?
 
     /// Ряд или вид изменились: панели пора пересчитать размер.
     var onChange: (() -> Void)?
     var onShowSettings: (() -> Void)?
-    var onShowGroups: (() -> Void)?
     /// Группа, открытая на странице «Группы» окна программы.
     @Published var editedGroupId: String?
     var onUseSystemDock: (() -> Void)?
@@ -91,6 +92,7 @@ final class DockModel: ObservableObject {
     /// Счётчики и корзина: перечитываются, пока Dock на экране.
     func refreshBadges() {
         if items.contains(.events) { events.refresh() }
+        if items.contains(.weather) { weather.refresh() }
         isTrashFull = SystemDock.preferences()["trash-full"] as? Bool ?? false
         guard AXIsProcessTrusted(), let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else {
             badges = [:]
@@ -199,9 +201,13 @@ final class DockModel: ObservableObject {
     }
     /// «+» в окошке группы: приложения добавляют на странице групп, там поиск и отметки.
     func editGroup(_ groupId: String) {
-        openPopoverId = nil
         editedGroupId = groupId
-        onShowGroups?()
+        showSettings(.dockGroups)
+    }
+
+    func showSettings(_ section: AppSection) {
+        openPopoverId = nil
+        onShowSection?(section)
     }
     func renameGroup(_ groupId: String, to name: String) { items = DockLayout.renaming(groupId, to: name, in: items) }
     func move(_ id: String, onto target: String) { items = DockLayout.moving(id, onto: target, in: items) }
@@ -209,7 +215,7 @@ final class DockModel: ObservableObject {
     func removeFromGroup(_ app: DockApp) { items = DockLayout.pinning(app, in: DockLayout.taking(app.bundleId, from: items)) }
     func ungroup(_ id: String) { openPopoverId = nil; items = DockLayout.ungrouping(id, in: items) }
     func addSpacer() { items = DockLayout.adding(.spacer(id: UUID().uuidString), to: items) }
-    /// Музыка, дата, таймер и события стоят в ряду по одному.
+    /// Каждый виджет стоит в ряду по одному.
     func setWidget(_ widget: DockItem, _ isOn: Bool) {
         if !isOn { remove(widget.id) } else if !items.contains(widget) { items = DockLayout.adding(widget, to: items) }
         if isOn, widget == .events { events.requestAccess() }

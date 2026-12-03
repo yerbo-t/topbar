@@ -30,6 +30,10 @@ final class DockSizingTests: XCTestCase {
         XCTAssertEqual(DockSizing.measure([DockTile(.item(.events))], spacing: 0).units, DockSizing.eventsUnits)
     }
 
+    func testWeatherTileTakesTwoIcons() {
+        XCTAssertEqual(DockSizing.measure([DockTile(.item(.weather))], spacing: 0).units, DockSizing.weatherUnits)
+    }
+
     func testDateTakesOneIconAndTimerIsWider() {
         let tiles = [DockTile(.item(.date)), DockTile(.item(.timer))]
         XCTAssertEqual(DockSizing.measure(tiles, spacing: 0).units, 1 + DockSizing.timerUnits)

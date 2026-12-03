@@ -28,7 +28,7 @@ final class DockController {
     var onToggle: (() -> Void)?
     /// Открыть окно программы на разделе Dock.
     var onShowSettings: (() -> Void)?
-    var onShowGroups: (() -> Void)?
+    var onShowSection: ((AppSection) -> Void)?
 
     init(island: IslandViewModel, isPreview: Bool = false) {
         self.isPreview = isPreview
@@ -47,7 +47,7 @@ final class DockController {
         panel.contentView = host
         model.onChange = { [weak self] in DispatchQueue.main.async { self?.relayout() } }
         model.onShowSettings = { [weak self] in self?.showSettings() }
-        model.onShowGroups = { [weak self] in self?.onShowGroups?() }
+        model.onShowSection = { [weak self] in self?.onShowSection?($0) }
         // Из своего меню: панель уберётся вместе с меню, поэтому после того, как оно закроется.
         model.onUseSystemDock = { [weak self] in DispatchQueue.main.async { self?.setEnabled(false) } }
     }
@@ -76,7 +76,16 @@ final class DockController {
                 AgendaEvent(id: "1", title: "Созвон по проекту", start: soon, end: soon.addingTimeInterval(1800), color: "#34c759"),
                 AgendaEvent(id: "2", title: "Врач", start: tomorrow, end: tomorrow.addingTimeInterval(3600), color: "#ff9500"),
             ])
-            for widget in [DockItem.music, .date, .timer, .events] { model.setWidget(widget, true) }
+            let hour = (Date().timeIntervalSince1970 / 3600).rounded(.down) * 3600
+            let reply = """
+            {"utc_offset_seconds":18000,"current":{"time":\(hour),"temperature_2m":-4,"apparent_temperature":-9,"relative_humidity_2m":71,"weather_code":71,"is_day":1},
+             "hourly":{"time":[\(hour + 3600),\(hour + 7200),\(hour + 10800),\(hour + 14400)],"temperature_2m":[-4,-3,-3,-5],"weather_code":[71,3,2,0]},
+             "daily":{"time":[\(hour),\(hour + 86400),\(hour + 172800),\(hour + 259200),\(hour + 345600)],"weather_code":[71,3,0,61,75],"temperature_2m_max":[-2,1,3,4,-1],"temperature_2m_min":[-8,-6,-5,-1,-9]}}
+            """
+            if let report = WeatherReport(data: Data(reply.utf8)) {
+                model.weather.useSample(WeatherCity(name: "Астана", place: "Казахстан", latitude: 0, longitude: 0), report)
+            }
+            for widget in [DockItem.music, .date, .timer, .events, .weather] { model.setWidget(widget, true) }
             for case .app(let app) in model.items.suffix(8).prefix(3) { model.group(app, into: model.groups.first?.id) }
             model.addProfile()
         }
