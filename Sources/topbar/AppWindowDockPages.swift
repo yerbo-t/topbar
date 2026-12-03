@@ -42,11 +42,10 @@ struct DockPages: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            Picker("Dock", selection: Binding(get: { controller.isEnabled }, set: { on in window.perform { window.menu.useOwnDock(on) } })) {
-                Text("Системный").tag(false)
-                Text("Свой").tag(true)
+            DockSwitch(isOwn: controller.isEnabled, systemTitle: "Системный", ownTitle: "Свой") { own in
+                window.perform { window.menu.useOwnDock(own) }
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 190)
+            .frame(width: 190)
             Spacer()
             Picker("Профиль", selection: Binding(get: { model.book.activeId }, set: { model.selectProfile($0) })) {
                 ForEach(model.book.profiles) { Text($0.name).tag($0.id) }

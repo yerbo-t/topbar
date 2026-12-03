@@ -159,12 +159,7 @@ struct DockSwitchView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Picker("Dock", selection: Binding(get: { dock.isEnabled }, set: { model.onSwitchDock?($0) })) {
-                Text("Системный Dock").tag(false)
-                Text("Свой Dock").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            DockSwitch(isOwn: dock.isEnabled, systemTitle: "Системный Dock", ownTitle: "Свой Dock") { model.onSwitchDock?($0) }
             if dock.isEnabled {
                 HStack(spacing: 8) {
                     Picker("Профиль", selection: Binding(get: { dockModel.book.activeId }, set: { dockModel.selectProfile($0) })) {
@@ -178,6 +173,34 @@ struct DockSwitchView: View {
         .environment(\.colorScheme, .dark)
         .padding(.horizontal, 18)
         .frame(height: Self.height(isOwn: dock.isEnabled), alignment: .top)
+    }
+}
+
+/// Две кнопки вместо системного переключателя: нажатие `Picker` через «Универсальный доступ» значение не меняло,
+/// а кнопки работают одинаково мышью, VoiceOver и в проверке.
+struct DockSwitch: View {
+    let isOwn: Bool
+    let systemTitle: String
+    let ownTitle: String
+    let action: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            segment(systemTitle, own: false)
+            segment(ownTitle, own: true)
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.08)))
+    }
+
+    private func segment(_ title: String, own: Bool) -> some View {
+        Button { action(own) } label: {
+            Text(title).font(.system(size: 12, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 7).fill(isOwn == own ? Color.white.opacity(0.22) : .clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOwn == own ? .isSelected : [])
     }
 }
 
