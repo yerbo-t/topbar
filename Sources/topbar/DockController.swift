@@ -108,9 +108,9 @@ final class DockController {
         if !model.hasItems { model.importFromSystemDock(SystemDock.preferences()) }
         if !isPreview {
             // Пока системный уже спрятан нами (прошлый запуск не успел вернуть), прежними остаются сохранённые значения.
-            let backup = SystemDock.isHidden ? storedBackup ?? SystemDock.current() : SystemDock.current()
+            let backup = SystemDock.backup(stored: storedBackup)
             storedBackup = backup
-            SystemDock.hide()
+            SystemDock.hide(backup)
             watchdog = SystemDock.startWatchdog(backup)
         }
         model.startWatching()
