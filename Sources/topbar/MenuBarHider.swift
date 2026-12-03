@@ -14,8 +14,9 @@ import TopbarCore
 /// ~20 мс. Создание значка на лету замером (2026-11-07/09) давало скачок значков, паузу до полсекунды или вовсе не работало
 /// в полноэкранном режиме. Цена — постоянная черта (~16 пт) слева от знака; владелец выбрал её сам.
 ///
-/// С macOS 27 место значка помнит сама система и заданное приложением не берёт: черту к знаку не переставить. Там она —
-/// граница, которую владелец двигает ⌘ + перетаскиванием: прячется всё левее неё. Выравнивание и сторож не работают.
+/// С macOS 27 место значка система берёт у приложения только для незнакомого ей имени, поэтому выталкиватель каждый раз
+/// пересаживается под новым именем (`seatPusher`, `PusherSeat`). Для этого нужен «Универсальный доступ»; без него черту
+/// переставляет сам владелец ⌘ + перетаскиванием, и прячется всё левее неё.
 @MainActor
 final class MenuBarHider {
     enum Toggle { case changed, nothingToHide }
@@ -36,12 +37,27 @@ final class MenuBarHider {
     private static let settlePoll = 0.03
     private static let settleLimit = 90
     private static let settleNudgeEvery = 5
+    /// Сколько ждать новый значок на macOS 27, прежде чем смотреть, куда он встал.
+    private static let seatSettle = 0.4
 
     /// Имена для сохранения положения значков. Пока владелец их не двигал, знак ставится у правого края (рядом с «Пунктом
     /// управления»): на Mac с вырезом слева места нет, система роняет самые левые значки, а новые по умолчанию встают
     /// именно слева — и знак просто не был бы виден.
     static let controlName = "topbar-control"
-    private static let pusherName = "topbar-pusher"
+    private static let basePusherName = "topbar-pusher"
+    private static let pusherSerialKey = "menuBarPusherSerial"
+    /// До macOS 27 имя постоянное; с 27 растёт с каждой пересадкой: известному системе имени новое место не задать.
+    private static var pusherName: String {
+        let serial = UserDefaults.standard.integer(forKey: pusherSerialKey)
+        return serial == 0 ? basePusherName : "\(basePusherName)-\(serial)"
+    }
+    private var isSeating = false
+    /// Зазор, который пересадка не убрала (системный значок между чертой и знаком): с ним миримся, иначе черта мигала бы.
+    private var acceptedGap: Int?
+    private var isSeated: Bool {
+        guard let gap = gapBetweenPusherAndControl() else { return false }
+        return abs(gap) <= 4 || (gap > 0 && gap == acceptedGap)
+    }
     private static let seedControl = 40.0
     private static let collapsedKey = "menuBarCollapsed"
     private static func positionKey(_ name: String) -> String { "NSStatusItem Preferred Position \(name)" }
@@ -93,7 +109,7 @@ final class MenuBarHider {
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if self?.isCollapsed == true { self?.applyLength() } }
         }
-        if Self.hasLegacyBar { startWatchdog() }
+        startWatchdog()
         onStateChange?()
         // Если в прошлый раз значки были спрятаны — прячем и сейчас, когда система разложила значки. Строка меню может быть
         // спрятана (полный экран) — тогда повторяем позже. Сами по себе значки больше не прячутся: только по клику владельца,
@@ -112,6 +128,8 @@ final class MenuBarHider {
         watchdog?.invalidate()
         watchdog = nil
         resync?.cancel()
+        settleToken += 1
+        isSeating = false
         if let token = moveObserver { NotificationCenter.default.removeObserver(token); moveObserver = nil }
         if let token = screenObserver { NotificationCenter.default.removeObserver(token); screenObserver = nil }
         if let item = pusher { NSStatusBar.system.removeStatusItem(item); pusher = nil }
@@ -138,13 +156,47 @@ final class MenuBarHider {
     /// (владелец перенёс знак, система переложила значки) — сначала ставим его на место.
     private func collapse() {
         guard Self.hasLegacyBar else {
-            if pusherIsRightOfControl() { onDividerMisplaced?() } else { setCollapsed(true) }
+            if isSeated { setCollapsed(true); return }
+            seatPusher { [weak self] in
+                guard let self, self.isEnabled, !self.isCollapsed else { return }
+                if self.pusherIsRightOfControl() { self.onDividerMisplaced?() } else { self.setCollapsed(true) }
+            }
             return
         }
         if let gap = gapBetweenPusherAndControl(), abs(gap) <= 4 {
             setCollapsed(true)
         } else {
             collapseAligned()
+        }
+    }
+
+    /// macOS 27: поставить выталкиватель впритык к знаку. Каждая попытка — новое имя; не туда — поправляем место, всего три
+    /// попытки. `done` вызывается всегда: без доступа или не вышло — черта остаётся где была.
+    private func seatPusher(done: (() -> Void)? = nil) {
+        guard !isSeating else { return }
+        guard let window = control?.button?.window, let screen = window.screen ?? NSScreen.main,
+              let seed = MenuBarLayout.pusherSeed(on: screen, control: window.frame) else { done?(); return }
+        isSeating = true
+        settleToken += 1
+        seat(seed, attempt: 1, token: settleToken, done: done)
+    }
+
+    private func seat(_ seed: Double, attempt: Int, token: Int, done: (() -> Void)?) {
+        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: Self.pusherSerialKey) + 1, forKey: Self.pusherSerialKey)
+        createPusher(position: seed)
+        applyLength()
+        // Новый значок «доезжает» до места не сразу.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.seatSettle) { [weak self] in
+            guard let self, token == self.settleToken, self.isEnabled else { return }
+            let gap = self.gapBetweenPusherAndControl()
+            Self.trace("пересадка \(attempt): место \(seed), зазор до знака \(gap.map(String.init) ?? "?")")
+            if let gap, abs(gap) > 4, attempt < 3, let width = self.control?.button?.window?.frame.width {
+                self.seat(PusherSeat.corrected(seed, gap: Double(gap), controlWidth: Double(width)), attempt: attempt + 1, token: token, done: done)
+                return
+            }
+            self.isSeating = false
+            self.acceptedGap = gap
+            done?()
         }
     }
 
@@ -204,8 +256,11 @@ final class MenuBarHider {
 
     /// Новый выталкиватель сразу левее знака: положение значка система берёт из настроек при создании.
     private func recreatePusher() {
+        createPusher(position: (controlPosition ?? Self.seedControl) + 1)
+    }
+
+    private func createPusher(position: Double) {
         if let old = pusher { NSStatusBar.system.removeStatusItem(old) }
-        let position = (controlPosition ?? Self.seedControl) + 1
         UserDefaults.standard.set(position, forKey: Self.positionKey(Self.pusherName))
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.autosaveName = Self.pusherName
@@ -300,6 +355,7 @@ final class MenuBarHider {
         guard isEnabled else { return }
         // Идёт перетаскивание (кнопка мыши зажата): не мешаем, дождёмся конца.
         if NSEvent.pressedMouseButtons != 0 { misalignedChecks = 0; return }
+        guard Self.hasLegacyBar else { watchSeat(); return }
         // Знак оказался там, где его не видно, пока значки спрятаны, — вернуть всё, иначе до знака не добраться.
         if isCollapsed, !controlIsOnScreen() {
             setCollapsed(false)
@@ -332,11 +388,27 @@ final class MenuBarHider {
         repairPusher("выталкиватель стоял не у знака (между ними значков: \(strayIcons))")
     }
 
-    /// Пересоздать выталкиватель по требованию сторожа. Не больше трёх раз в минуту: если система упорно ставит иначе, не крутимся по кругу.
-    private func repairPusher(_ reason: String) {
+    /// macOS 27: развёрнутая черта отошла от знака (его перетащили ⌘) — два раза подряд, и пересаживаем. Свёрнутую не трогаем.
+    private func watchSeat() {
+        guard !isCollapsed, !isSeating, gapBetweenPusherAndControl() != nil, !isSeated else { misalignedChecks = 0; return }
+        misalignedChecks += 1
+        guard misalignedChecks >= 2 else { return }
+        misalignedChecks = 0
+        guard allowsRepair() else { return }
+        seatPusher()
+    }
+
+    /// Не больше трёх раз в минуту: если система упорно ставит иначе, не крутимся по кругу.
+    private func allowsRepair() -> Bool {
         rebuildTimes.removeAll { Date().timeIntervalSince($0) > 60 }
-        guard rebuildTimes.count < 3 else { return }
+        guard rebuildTimes.count < 3 else { return false }
         rebuildTimes.append(Date())
+        return true
+    }
+
+    /// Пересоздать выталкиватель по требованию сторожа.
+    private func repairPusher(_ reason: String) {
+        guard allowsRepair() else { return }
         FileHandle.standardError.write(Data("[hider] \(reason), переставляю\n".utf8))
         rebuildPusher()
     }
@@ -387,11 +459,8 @@ final class MenuBarHider {
         after(2.0) { [self] in
             log("старт: развёрнуто, выталкиватель в строке: \(pusher?.isVisible ?? false), значков в строке \(bar())")
             // Поломка: выталкиватель на 170 пунктов левее знака, узкий и видимый.
-            if let old = pusher { NSStatusBar.system.removeStatusItem(old) }
-            UserDefaults.standard.set((controlPosition ?? Self.seedControl) + 170, forKey: Self.positionKey(Self.pusherName))
-            let broken = NSStatusBar.system.statusItem(withLength: 1)
-            broken.autosaveName = Self.pusherName
-            pusher = broken
+            if !Self.hasLegacyBar { UserDefaults.standard.set(UserDefaults.standard.integer(forKey: Self.pusherSerialKey) + 1, forKey: Self.pusherSerialKey) }
+            createPusher(position: (controlPosition ?? Self.seedControl) + 170)
             after(0.7) { [self] in
                 log("сломано: зазор до знака \(gapBetweenPusherAndControl().map(String.init) ?? "?") (сильно больше нуля)")
                 _ = toggle()

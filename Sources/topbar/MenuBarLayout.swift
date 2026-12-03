@@ -56,33 +56,53 @@ enum MenuBarLayout {
     }
 
     /// macOS 27: всю строку рисует `MenuBarAgent`, рамки значков есть только в его дереве «Универсального доступа» (и тогда,
-    /// когда строка спрятана полноэкранным окном). Без доступа значков не разглядеть, а накрывать их нельзя: считаем, что
-    /// места справа нет, и всё уходит в левое ухо.
-    private static func freeSpaceFromMenuBarAgent(on screen: NSScreen, notchWidth: CGFloat) -> FreeSpace {
-        guard AXIsProcessTrusted() else { return .points(0) }
-        guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
-              let agent = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.MenuBarAgent").first else { return .unknown }
-        let display = CGDisplayBounds(id)
+    /// когда строка спрятана полноэкранным окном). Значки процесса `skipping` не берутся; nil — дерево не прочиталось.
+    private static func agentBar(on display: CGRect, skipping: pid_t? = nil) -> (items: [CGRect], overflow: CGRect?)? {
+        guard let agent = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.MenuBarAgent").first else { return nil }
         let element = AXUIElementCreateApplication(agent.processIdentifier)
         AXUIElementSetMessagingTimeout(element, 0.15)
-        guard let windows = axAttribute(element, kAXChildrenAttribute) as? [AXUIElement] else { return .unknown }
-        var items: [CGRect] = []
-        var overflow: CGRect?
+        guard let windows = axAttribute(element, kAXChildrenAttribute) as? [AXUIElement] else { return nil }
         for window in windows {
             // Строка другого монитора лежит в других координатах.
             guard let bounds = axFrame(window), abs(bounds.minX - display.minX) <= 1, abs(bounds.minY - display.minY) <= 1,
-                  let children = axAttribute(window, kAXChildrenAttribute) as? [AXUIElement] else { continue }
+                  let children = axAttribute(window, kAXChildrenAttribute) as? [AXUIElement], !children.isEmpty else { continue }
+            var items: [CGRect] = []
+            var overflow: CGRect?
             for child in children {
                 guard let frame = axFrame(child) else { continue }
-                if axAttribute(child, "AXIdentifier") as? String == "menu-bar-overflow-indicator" { overflow = frame } else { items.append(frame) }
+                if axAttribute(child, "AXIdentifier") as? String == "menu-bar-overflow-indicator" { overflow = frame; continue }
+                if let skipping, let owner = (axAttribute(child, kAXChildrenAttribute) as? [AXUIElement])?.first {
+                    var pid: pid_t = 0
+                    if AXUIElementGetPid(owner, &pid) == .success, pid == skipping { continue }
+                }
+                items.append(frame)
             }
-            // Окон строки несколько (по столам) с одним и тем же содержимым: хватает первого непустого, а замер идёт на главном
-            // потоке раз в пару секунд.
-            if !items.isEmpty { break }
+            // Окон строки несколько (по столам) с одним и тем же содержимым: хватает первого непустого, а замер идёт на
+            // главном потоке раз в пару секунд.
+            return (items, overflow)
         }
-        let notchRight = Double(display.midX + notchWidth / 2)
-        guard let free = MenuBarSpace.freeRightOfNotch(items: items, overflowButton: overflow, notchRight: notchRight) else { return .unknown }
+        return nil
+    }
+
+    /// Без доступа значков не разглядеть, а накрывать их нельзя: считаем, что места справа нет, и всё уходит в левое ухо.
+    private static func freeSpaceFromMenuBarAgent(on screen: NSScreen, notchWidth: CGFloat) -> FreeSpace {
+        guard AXIsProcessTrusted() else { return .points(0) }
+        guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return .unknown }
+        let display = CGDisplayBounds(id)
+        guard let bar = agentBar(on: display),
+              let free = MenuBarSpace.freeRightOfNotch(items: bar.items, overflowButton: bar.overflow,
+                                                       notchRight: Double(display.midX + notchWidth / 2)) else { return .unknown }
         return .points(CGFloat(free))
+    }
+
+    /// macOS 27: какое место задать новому выталкивателю, чтобы он встал впритык слева от знака (`PusherSeat`); nil — без
+    /// «Универсального доступа», строка не прочиталась или сам знак не поместился.
+    static func pusherSeed(on screen: NSScreen, control: CGRect) -> Double? {
+        guard AXIsProcessTrusted(),
+              let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+              let bar = agentBar(on: CGDisplayBounds(id), skipping: ProcessInfo.processInfo.processIdentifier) else { return nil }
+        if let overflow = bar.overflow, control.minX < overflow.maxX, control.maxX > overflow.minX { return nil }
+        return PusherSeat.seed(others: bar.items, controlMinX: Double(control.minX))
     }
 
     /// Свободное место слева от выреза: от правого края последнего меню приложения, которому сейчас принадлежит строка меню
