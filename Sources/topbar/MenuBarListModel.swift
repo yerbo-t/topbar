@@ -24,6 +24,7 @@ final class MenuBarListModel: ObservableObject {
     /// Переключатель «системный ↔ свой Dock» и выбор профиля в панели.
     var dock: DockController?
     var onSwitchDock: ((Bool) -> Void)?
+    var onShowWindow: (() -> Void)?
 
     func dockChanged() {
         objectWillChange.send()

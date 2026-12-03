@@ -138,6 +138,9 @@ struct MenuBarListView: View {
                 Button { model.onShowMenu?() } label: { Label("Меню", systemImage: "line.3.horizontal") }
                     .buttonStyle(PillButtonStyle(kind: .neutral, compact: true))
                     .accessibilityHint("Откроет меню приложения: хуки, обновления, автозапуск, выход")
+                Button { model.onShowWindow?() } label: { Label("Настройки", systemImage: "gearshape") }
+                    .buttonStyle(PillButtonStyle(kind: .neutral, compact: true))
+                    .accessibilityHint("Откроет окно программы: Dock, значки сверху, остров")
                 Spacer(minLength: 0)
                 Button { model.onClose?() } label: { Label("Закрыть", systemImage: "xmark") }
                     .buttonStyle(PillButtonStyle(kind: .neutral, compact: true))

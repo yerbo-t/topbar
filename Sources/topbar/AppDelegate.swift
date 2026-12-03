@@ -46,6 +46,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             dock.launch()
         }
         menu.dock = dock
+        if let i = CommandLine.arguments.firstIndex(of: "--debug-open-window"), i + 1 < CommandLine.arguments.count {
+            let section = AppSection(rawValue: CommandLine.arguments[i + 1])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.menu.showWindow(section) }
+        }
         if !CommandLine.arguments.contains("--skip-onboarding") || CommandLine.arguments.contains("--debug-updater") { updater.start() }
         if CommandLine.arguments.contains("--debug-ping") { telemetry.pingIfNeeded() }
         if CommandLine.arguments.contains("--debug-feedback") {
@@ -99,6 +103,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.menu.showSetupGuide()
             }
         }
+    }
+
+    /// Запуск уже работающего topbar (из Finder, Spotlight, Dock) открывает окно программы.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        menu?.showWindow(nil)
+        return false
     }
 
     func applicationWillTerminate(_ notification: Notification) { dock?.shutdown(); hub?.stop(); model?.player.stop() }

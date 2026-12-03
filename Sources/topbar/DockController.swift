@@ -9,7 +9,6 @@ final class DockController {
     private static let backupKey = "dockSystemBackup"
 
     let model: DockModel
-    private lazy var settings = DockSettingsController(model: model, controller: self)
     private let metrics = DockMetrics()
     private let panel: NSPanel
     private let host: NSHostingView<DockView>
@@ -23,9 +22,12 @@ final class DockController {
     private var screen: NSScreen?
     /// Пробный показ (`--debug-dock-preview`): системный Dock не трогаем и ничего не сохраняем.
     private let isPreview: Bool
+    private var previewPrefs: [String: Any] = [:]
     private(set) var isRunning = false
     /// Переключили системный ↔ свой (из меню Dock, панели значков, настроек или меню приложения).
     var onToggle: (() -> Void)?
+    /// Открыть окно программы на разделе Dock.
+    var onShowSettings: (() -> Void)?
 
     init(island: IslandViewModel, isPreview: Bool = false) {
         self.isPreview = isPreview
@@ -63,6 +65,7 @@ final class DockController {
 
     /// Только для проверки: `--debug-dock-preview <настройки Dock>`, с `--debug-dock-shown` — виден всегда и с музыкой и группой.
     func startPreview(_ prefs: [String: Any], arguments: [String]) {
+        previewPrefs = prefs
         model.importFromSystemDock(prefs)
         if arguments.contains("--debug-dock-shown") {
             model.style.isAlwaysVisible = true
@@ -71,15 +74,14 @@ final class DockController {
             model.addProfile()
         }
         start()
-        if arguments.contains("--debug-dock-settings") { showSettings() }
     }
 
     func setEnabled(_ on: Bool) {
         UserDefaults.standard.set(on, forKey: Self.enabledKey)
         if on {
+            UserDefaults.standard.set(true, forKey: "dockWasUsed")
             start()
         } else {
-            settings.close()
             shutdown()
         }
         onToggle?()
@@ -87,12 +89,17 @@ final class DockController {
 
     func showSettings() {
         model.openGroupId = nil
-        settings.show()
-        update()
+        onShowSettings?()
     }
 
-    /// Свой Dock уже включали: ряд у него заведён.
-    var hasBeenUsed: Bool { model.hasItems }
+    /// Окно программы открывается и при системном Dock: профиль настраивают до включения, ряд берётся из системного.
+    func prepareForSettings() {
+        if !model.hasItems { model.importFromSystemDock(isPreview ? previewPrefs : SystemDock.preferences()) }
+        model.refreshRunning()
+    }
+
+    /// Свой Dock уже включали: объяснять заново, что случится с системным, незачем.
+    var hasBeenUsed: Bool { UserDefaults.standard.bool(forKey: "dockWasUsed") || isEnabled }
 
     private func start() {
         guard !isRunning else { return }
@@ -174,8 +181,7 @@ final class DockController {
     /// Мышь двинулась или подошёл срок: показать или убрать.
     func update() {
         guard isRunning else { return }
-        let alwaysShown = model.style.isAlwaysVisible || settings.isShown
-        if alwaysShown {
+        if model.style.isAlwaysVisible {
             revealTimer?.invalidate()
             if !panel.isVisible { show() }
             return
@@ -244,7 +250,7 @@ final class DockController {
             panel.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, !self.reveal.isShown, !self.model.style.isAlwaysVisible, !self.settings.isShown else { return }
+                guard let self, !self.reveal.isShown, !self.model.style.isAlwaysVisible else { return }
                 self.panel.orderOut(nil)
             }
         })

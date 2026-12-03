@@ -37,10 +37,26 @@ final class MenuController: NSObject, NSMenuDelegate {
     var dock: DockController? {
         didSet {
             list.model.dock = dock
-            dock?.onToggle = { [weak self] in self?.list.model.dockChanged() }
+            window = dock.map { AppWindowController(menu: self, dock: $0) }
+            dock?.onToggle = { [weak self] in
+                self?.list.model.dockChanged()
+                self?.window?.model.changed()
+            }
+            dock?.onShowSettings = { [weak self] in self?.showWindow(.dockStyle) }
             list.model.onSwitchDock = { [weak self] own in self?.useOwnDock(own) }
+            list.model.onShowWindow = { [weak self] in self?.showWindow(nil) }
         }
     }
+    /// Окно программы.
+    private var window: AppWindowController?
+    var hooksStatus: String { hooks.statusText() }
+
+    func showWindow(_ section: AppSection?) {
+        list.hide()
+        window?.show(section)
+    }
+
+    @objc func openWindow() { showWindow(nil) }
 
     override init() {
         if Settings.hidesMenuBarIcons { MenuBarHider.seedPositions() }
@@ -170,6 +186,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             menu.addItem(item("Обновить до \(version)…", #selector(checkForUpdates)))
             menu.addItem(.separator())
         }
+        menu.addItem(item("Открыть topbar…", #selector(openWindow), key: ","))
         menu.addItem(item("Настройка и подсказки…", #selector(openSetupGuide)))
         menu.addItem(.separator())
         let status = NSMenuItem(title: "Хуки Claude Code: \(hooks.statusText())", action: nil, keyEquivalent: "")
@@ -194,7 +211,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             let own = item("Свой Dock", #selector(toggleDock))
             own.state = dock.isEnabled ? .on : .off
             menu.addItem(own)
-            if dock.isEnabled { menu.addItem(item("Настроить Dock…", #selector(openDockSettings))) }
+            menu.addItem(item("Настроить Dock…", #selector(openDockSettings)))
         }
         menu.addItem(.separator())
         let login = item("Запускать при входе", #selector(toggleLogin))
@@ -257,7 +274,7 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
 
     /// Первое включение объясняем окном; дальше переключатель срабатывает сразу.
-    private func useOwnDock(_ own: Bool) {
+    func useOwnDock(_ own: Bool) {
         guard let dock, own != dock.isEnabled else { return }
         if own, !dock.hasBeenUsed {
             list.hide()

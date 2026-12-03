@@ -140,11 +140,19 @@ final class DockModel: ObservableObject {
     func isPinned(_ app: DockApp) -> Bool { items.contains { $0.id == "app:\(app.bundleId)" } }
     func pin(_ app: DockApp) { items = DockLayout.pinning(app, in: items) }
     func remove(_ id: String) { items = DockLayout.removing(id, from: items) }
+    /// Стоит в ряду сам или внутри группы.
+    func isInRow(_ app: DockApp) -> Bool { DockLayout.taking(app.bundleId, from: items) != items }
+    func unpin(_ app: DockApp) { items = DockLayout.taking(app.bundleId, from: items) }
+    func addGroup() -> String {
+        let id = UUID().uuidString
+        items = DockLayout.adding(.group(DockGroup(id: id, name: "Группа", apps: [])), to: items)
+        return id
+    }
+    func renameGroup(_ groupId: String, to name: String) { items = DockLayout.renaming(groupId, to: name, in: items) }
     func move(_ id: String, onto target: String) { items = DockLayout.moving(id, onto: target, in: items) }
     func group(_ app: DockApp, into groupId: String?) { items = DockLayout.grouping(app, into: groupId, newId: UUID().uuidString, in: items) }
     func removeFromGroup(_ app: DockApp) { items = DockLayout.pinning(app, in: DockLayout.taking(app.bundleId, from: items)) }
     func ungroup(_ id: String) { openGroupId = nil; items = DockLayout.ungrouping(id, in: items) }
-    func rename(_ id: String, to name: String) { items = DockLayout.renaming(id, to: name, in: items) }
     func addSpacer() { items = DockLayout.adding(.spacer(id: UUID().uuidString), to: items) }
     func addMusic() { if !items.contains(.music) { items = DockLayout.adding(.music, to: items) } }
     func addFolder(path: String) { if !items.contains(.folder(path: path)) { items.append(.folder(path: path)) } }
