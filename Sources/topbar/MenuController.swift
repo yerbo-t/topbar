@@ -280,7 +280,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             list.hide()
             let alert = NSAlert()
             alert.messageText = "Включить свой Dock?"
-            alert.informativeText = "Системный Dock спрячется, вместо него topbar покажет свой — он выезжает, когда мышь у нижнего края. Выключение или выход из topbar вернут всё как было."
+            alert.informativeText = "Системный Dock спрячется (если стоял внизу — уйдёт на левый край), вместо него topbar покажет свой — он выезжает, когда мышь у нижнего края. Выключение или выход из topbar вернут всё как было."
             alert.addButton(withTitle: "Включить")
             alert.addButton(withTitle: "Отмена")
             NSApp.activate(ignoringOtherApps: true)
