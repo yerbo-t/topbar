@@ -41,7 +41,7 @@ enum MenuBarItemsProvider {
         let target = children.first(where: { attribute($0, "AXIdentifier") as? String == String(id.dropFirst(bundleId.count + 1)) })
             ?? (index.flatMap { $0 < children.count ? children[$0] : nil })
         guard let element = target else { return false }
-        return AXUIElementPerformAction(element, kAXPressAction as CFString) == .success
+        return MenuBarLayout.press(element)
     }
 
     // MARK: внутреннее

@@ -99,13 +99,17 @@ enum MenuBarLayout {
                 }
             }
             guard !buttons.isEmpty else { continue }
-            let button = buttons.sorted { $0.minX < $1.minX }[min(index, buttons.count - 1)].element
-            AXUIElementSetMessagingTimeout(button, 0.5)
-            // Открытое меню держит ответ до таймаута: `cannotComplete` здесь значит, что значок нажат.
-            let result = AXUIElementPerformAction(button, kAXPressAction as CFString)
-            return result == .success || result == .cannotComplete
+            return press(buttons.sorted { $0.minX < $1.minX }[min(index, buttons.count - 1)].element)
         }
         return false
+    }
+
+    /// Нажать значок. С macOS 27 открытое им меню держит ответ до таймаута: `cannotComplete` там значит, что значок нажат,
+    /// а ждать дольше полусекунды незачем.
+    static func press(_ element: AXUIElement) -> Bool {
+        if !hasItemWindows { AXUIElementSetMessagingTimeout(element, 0.5) }
+        let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
+        return result == .success || (!hasItemWindows && result == .cannotComplete)
     }
 
     /// Без доступа значков не разглядеть, а накрывать их нельзя: считаем, что места справа нет, и всё уходит в левое ухо.
