@@ -107,10 +107,8 @@ struct DockTileView: View {
     }
 
     private func iconButton(_ name: String, image: NSImage, badge: String?, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(nsImage: image).resizable().interpolation(.high).frame(width: size, height: size)
-        }
-        .buttonStyle(DockButtonStyle())
+        Image(nsImage: image).resizable().interpolation(.high).frame(width: size, height: size)
+        .dockTap(action)
         .overlay(alignment: .topTrailing) {
             if let badge {
                 Text(badge).font(.system(size: max(10, size * 0.2), weight: .bold)).foregroundStyle(.white)
@@ -196,6 +194,16 @@ struct DockButtonStyle: ButtonStyle {
 }
 
 extension View {
+    /// Щелчок по ячейке ряда. Не `Button`: в панели Dock перенос с кнопки не начинается (проверено на macOS 27.2),
+    /// с обычного вида — начинается.
+    func dockTap(_ action: @escaping () -> Void) -> some View {
+        contentShape(Rectangle())
+            .onTapGesture(perform: action)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, action)
+    }
+
     /// Подпись над значком под курсором и точка у запущенного — не занимают места в ряду.
     func dockDecoration(name: String, isRunning: Bool, hovering: Binding<Bool>) -> some View {
         onHover { hovering.wrappedValue = $0 }
@@ -266,7 +274,8 @@ struct DockGroupView: View {
     @State private var hovering = false
 
     var body: some View {
-        Button { model.openPopoverId = model.openPopoverId == group.id ? nil : group.id } label: {
+        let toggle = { model.openPopoverId = model.openPopoverId == group.id ? nil : group.id }
+        return Group {
             let mini = size * 0.38
             VStack(spacing: size * 0.04) {
                 ForEach(0..<2, id: \.self) { row in
@@ -285,7 +294,7 @@ struct DockGroupView: View {
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(.white.opacity(0.14)))
         }
-        .buttonStyle(DockButtonStyle())
+        .dockTap(toggle)
         .dockDecoration(name: group.name, isRunning: isRunning, hovering: $hovering)
         .accessibilityLabel("Группа «\(group.name)»")
         .popover(isPresented: Binding(get: { model.openPopoverId == group.id }, set: { if !$0, model.openPopoverId == group.id { model.openPopoverId = nil } }), arrowEdge: .top) {

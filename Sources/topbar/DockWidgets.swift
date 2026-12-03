@@ -37,9 +37,6 @@ struct DockDateView: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            Button {
-                NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Calendar.app"), configuration: NSWorkspace.OpenConfiguration())
-            } label: {
                 VStack(spacing: 0) {
                     Text(context.date.formatted(.dateTime.weekday(.abbreviated).locale(Self.locale)).uppercased())
                         .font(.system(size: max(9, size * 0.2), weight: .semibold)).foregroundStyle(.red)
@@ -48,8 +45,9 @@ struct DockDateView: View {
                 }
                 .frame(width: size, height: size)
                 .background(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(.white.opacity(0.14)))
+            .dockTap {
+                NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Calendar.app"), configuration: NSWorkspace.OpenConfiguration())
             }
-            .buttonStyle(DockButtonStyle())
             .dockDecoration(name: context.date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Self.locale)),
                             isRunning: false, hovering: $hovering)
             .accessibilityLabel("Дата: \(context.date.formatted(.dateTime.day().month(.wide).locale(Self.locale))). Открыть Календарь")
@@ -66,8 +64,8 @@ struct DockTimerView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            Button(action: press) { face(now: context.date.timeIntervalSince1970) }
-                .buttonStyle(DockButtonStyle())
+            face(now: context.date.timeIntervalSince1970)
+                .dockTap(press)
                 .accessibilityLabel(label(now: context.date.timeIntervalSince1970))
         }
         .popover(isPresented: Binding(get: { model.openPopoverId == Self.popoverId },
