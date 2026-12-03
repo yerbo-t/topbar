@@ -23,7 +23,7 @@ struct UsageRow: View {
         }
         let reset = window.resetText(now: Date().timeIntervalSince1970)
         return HStack(spacing: 6) {
-            Text(title).foregroundStyle(Look.muted)
+            Text(title).foregroundStyle(Look.muted).fixedSize()
             GeometryReader { space in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.14))
@@ -31,8 +31,9 @@ struct UsageRow: View {
                 }
             }
             .frame(height: 4)
-            Text(window.percentText).fontWeight(.semibold).monospacedDigit()
-            Text(reset).foregroundStyle(Look.muted)
+            Text(window.percentText).fontWeight(.semibold).monospacedDigit().fixedSize()
+            // Подписи целиком, а полоска берёт что осталось: у недели срок длиннее, и он обрезался.
+            Text(reset).foregroundStyle(Look.muted).fixedSize()
         }
         .font(.system(size: 11))
         .lineLimit(1)
