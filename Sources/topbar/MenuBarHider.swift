@@ -256,7 +256,9 @@ final class MenuBarHider {
 
     /// Новый выталкиватель сразу левее знака: положение значка система берёт из настроек при создании.
     private func recreatePusher() {
-        createPusher(position: (controlPosition ?? Self.seedControl) + 1)
+        // С macOS 27 у текущего имени уже записано место последней пересадки: старое значение знака его только испортит.
+        let seated = Self.hasLegacyBar ? nil : UserDefaults.standard.object(forKey: Self.positionKey(Self.pusherName)) as? Double
+        createPusher(position: seated ?? (controlPosition ?? Self.seedControl) + 1)
     }
 
     private func createPusher(position: Double) {
