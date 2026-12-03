@@ -12,6 +12,20 @@ public struct DockProfile: Codable, Equatable, Sendable, Identifiable {
         self.items = items
         self.style = style
     }
+
+    /// Виджет из более новой версии пропускается: иначе после отката сборки пропал бы весь ряд.
+    private struct KnownItem: Decodable {
+        let item: DockItem?
+        init(from decoder: Decoder) throws { item = try? DockItem(from: decoder) }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        items = try values.decode([KnownItem].self, forKey: .items).compactMap(\.item)
+        style = try values.decode(DockStyle.self, forKey: .style)
+    }
 }
 
 /// Профили своего Dock. Хотя бы один есть всегда, и один из них активный.

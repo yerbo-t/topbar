@@ -49,4 +49,11 @@ final class DockProfilesTests: XCTestCase {
         let empty = try JSONDecoder().decode(DockProfiles.self, from: Data(#"{"profiles":[],"activeId":"x"}"#.utf8))
         XCTAssertEqual(empty, DockProfiles())
     }
+
+    /// Откат на прежнюю сборку не должен стирать ряд из-за виджета, которого она не знает.
+    func testItemFromNewerVersionIsSkippedAndTheRowSurvives() throws {
+        let stored = #"{"profiles":[{"id":"main","name":"Основной","items":[{"music":{}},{"weather":{}}],"style":{}}],"activeId":"main"}"#
+        let book = try JSONDecoder().decode(DockProfiles.self, from: Data(stored.utf8))
+        XCTAssertEqual(book.active.items, [.music])
+    }
 }
