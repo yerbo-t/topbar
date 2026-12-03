@@ -7,4 +7,6 @@ public enum Paths {
     public static var socketPath: String { socketPathOverride ?? supportDir + "/hook.sock" }
     /// Стабильный путь моста: хуки в настройках Claude Code ссылаются именно на него.
     public static var bridgeInstallPath: String { supportDir + "/bin/topbar-hook" }
+    /// Последние увиденные лимиты Claude: пишет мост из строки статуса, читает остров.
+    public static var usagePath: String { supportDir + "/usage.json" }
 }

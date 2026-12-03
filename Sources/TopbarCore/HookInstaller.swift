@@ -91,7 +91,7 @@ public enum HookInstaller {
         String(decoding: data, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
     }
 
-    private static func parse(_ data: Data?) throws -> [String: Any] {
+    static func parse(_ data: Data?) throws -> [String: Any] {
         guard let data, !data.isEmpty else { return [:] }
         guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw InstallError.notAnObject
@@ -99,7 +99,7 @@ public enum HookInstaller {
         return obj
     }
 
-    private static func serialize(_ root: [String: Any]) throws -> Data {
+    static func serialize(_ root: [String: Any]) throws -> Data {
         try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     }
 
