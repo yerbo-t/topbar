@@ -23,6 +23,10 @@ struct DockMusicView: View {
         .dockDecoration(name: island.nowPlaying?.title ?? "Музыка", isRunning: false, hovering: $hovering)
         .popover(isPresented: Binding(get: { model.openPopoverId == Self.popoverId && island.nowPlaying != nil },
                                       set: { if !$0, model.openPopoverId == Self.popoverId { model.openPopoverId = nil } }), arrowEdge: .top) { player }
+        // Играть перестало, пока окошко открыто: само оно закроется, а Dock так и считал бы его открытым и не прятался.
+        .onChange(of: island.nowPlaying == nil) { _, isSilent in
+            if isSilent, model.openPopoverId == Self.popoverId { model.openPopoverId = nil }
+        }
     }
 
     private var details: some View {
