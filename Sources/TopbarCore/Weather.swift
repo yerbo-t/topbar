@@ -1,7 +1,7 @@
 import Foundation
 
 /// Город погоды, выбранный владельцем. Службе уходит только название при поиске и округлённые координаты потом.
-public struct WeatherCity: Codable, Equatable, Sendable {
+public struct WeatherCity: Codable, Hashable, Sendable {
     public var name: String
     /// Область и страна — чтобы различить одноимённые.
     public var place: String
@@ -24,7 +24,7 @@ public struct WeatherCity: Codable, Equatable, Sendable {
         Self.url("api.open-meteo.com", "/v1/forecast", [
             ("latitude", String(format: "%.2f", latitude)), ("longitude", String(format: "%.2f", longitude)),
             ("current", "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day"),
-            ("hourly", "temperature_2m,weather_code"), ("daily", "weather_code,temperature_2m_max,temperature_2m_min"),
+            ("hourly", "temperature_2m,weather_code,is_day"), ("daily", "weather_code,temperature_2m_max,temperature_2m_min"),
             ("timezone", "auto"), ("timeformat", "unixtime"), ("forecast_days", "5"),
         ])
     }
@@ -55,7 +55,7 @@ public struct WeatherCity: Codable, Equatable, Sendable {
 
 /// Ответ службы погоды в том объёме, который показывает Dock.
 public struct WeatherReport: Equatable, Sendable {
-    public struct Hour: Equatable, Sendable { public var time: Double; public var temperature: Double; public var code: Int }
+    public struct Hour: Equatable, Sendable { public var time: Double; public var temperature: Double; public var code: Int; public var isDay: Bool }
     public struct Day: Equatable, Sendable { public var time: Double; public var code: Int; public var high: Double; public var low: Double }
 
     public var temperature: Double
@@ -71,7 +71,7 @@ public struct WeatherReport: Equatable, Sendable {
     public init?(data: Data) {
         struct Reply: Decodable {
             struct Current: Decodable { let temperature_2m, apparent_temperature, relative_humidity_2m: Double; let weather_code, is_day: Int }
-            struct Hourly: Decodable { let time, temperature_2m: [Double]; let weather_code: [Int] }
+            struct Hourly: Decodable { let time, temperature_2m: [Double]; let weather_code, is_day: [Int] }
             struct Daily: Decodable { let time, temperature_2m_max, temperature_2m_min: [Double]; let weather_code: [Int] }
             let utc_offset_seconds: Int
             let current: Current
@@ -86,7 +86,8 @@ public struct WeatherReport: Equatable, Sendable {
         isDay = reply.current.is_day != 0
         utcOffset = reply.utc_offset_seconds
         let hours = reply.hourly
-        hourly = zip(hours.time, zip(hours.temperature_2m, hours.weather_code)).map { Hour(time: $0, temperature: $1.0, code: $1.1) }
+        hourly = zip(hours.time, zip(hours.temperature_2m, zip(hours.weather_code, hours.is_day)))
+            .map { Hour(time: $0, temperature: $1.0, code: $1.1.0, isDay: $1.1.1 != 0) }
         let daily = reply.daily
         days = zip(daily.time, zip(daily.weather_code, zip(daily.temperature_2m_max, daily.temperature_2m_min)))
             .map { Day(time: $0, code: $1.0, high: $1.1.0, low: $1.1.1) }

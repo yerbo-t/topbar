@@ -5,7 +5,7 @@ final class WeatherTests: XCTestCase {
     private let forecast = Data("""
     {"utc_offset_seconds":3600,
      "current":{"time":1796299200,"temperature_2m":6.7,"apparent_temperature":-4.4,"relative_humidity_2m":86,"weather_code":3,"is_day":0},
-     "hourly":{"time":[1796295600,1796299200,1796302800,1796306400,1796310000,1796313600],"temperature_2m":[6,6.7,7,8,9,10],"weather_code":[0,3,61,71,95,0]},
+     "hourly":{"time":[1796295600,1796299200,1796302800,1796306400,1796310000,1796313600],"temperature_2m":[6,6.7,7,8,9,10],"weather_code":[0,3,61,71,95,0],"is_day":[1,1,1,0,0,0]},
      "daily":{"time":[1796252400,1796338800],"weather_code":[3,61],"temperature_2m_max":[8.4,5.1],"temperature_2m_min":[1.2,-0.4]}}
     """.utf8)
 
@@ -24,6 +24,12 @@ final class WeatherTests: XCTestCase {
     func testNextHoursStartAfterNow() throws {
         let report = try XCTUnwrap(WeatherReport(data: forecast))
         XCTAssertEqual(report.hours(after: 1796299200, count: 3).map(\.code), [61, 71, 95])
+    }
+
+    /// Ночные часы не должны рисоваться солнцем.
+    func testEachHourKnowsWhetherItIsDaylight() throws {
+        let report = try XCTUnwrap(WeatherReport(data: forecast))
+        XCTAssertEqual(report.hours(after: 1796299200, count: 3).map(\.isDay), [true, false, false])
     }
 
     func testBrokenReplyGivesNothing() {

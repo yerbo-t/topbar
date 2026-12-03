@@ -79,7 +79,7 @@ final class DockController {
             let hour = (Date().timeIntervalSince1970 / 3600).rounded(.down) * 3600
             let reply = """
             {"utc_offset_seconds":18000,"current":{"time":\(hour),"temperature_2m":-4,"apparent_temperature":-9,"relative_humidity_2m":71,"weather_code":71,"is_day":1},
-             "hourly":{"time":[\(hour + 3600),\(hour + 7200),\(hour + 10800),\(hour + 14400)],"temperature_2m":[-4,-3,-3,-5],"weather_code":[71,3,2,0]},
+             "hourly":{"time":[\(hour + 3600),\(hour + 7200),\(hour + 10800),\(hour + 14400)],"temperature_2m":[-4,-3,-3,-5],"weather_code":[71,3,2,0],"is_day":[1,0,0,0]},
              "daily":{"time":[\(hour),\(hour + 86400),\(hour + 172800),\(hour + 259200),\(hour + 345600)],"weather_code":[71,3,0,61,75],"temperature_2m_max":[-2,1,3,4,-1],"temperature_2m_min":[-8,-6,-5,-1,-9]}}
             """
             if let report = WeatherReport(data: Data(reply.utf8)) {

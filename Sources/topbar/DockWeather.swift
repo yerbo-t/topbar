@@ -96,10 +96,16 @@ struct DockWeatherView: View {
         HStack(spacing: size * 0.12) {
             Image(systemName: condition?.symbol ?? "cloud.fill").symbolRenderingMode(.multicolor).font(.system(size: size * 0.38))
             VStack(alignment: .leading, spacing: 1) {
-                Text(weather.report.map { WeatherReport.degrees($0.temperature) } ?? "Погода")
-                    .font(.system(size: max(11, size * (weather.report == nil ? 0.22 : 0.32)), weight: .semibold)).monospacedDigit()
-                Text(weather.city.map { weather.report == nil && weather.isFailing ? "нет связи" : $0.name } ?? "выбрать город")
-                    .font(.system(size: max(9, size * 0.19))).opacity(0.8)
+                // В маленьком ряду (предпросмотр в окне) вторая строка не читается: остаются значок и градусы.
+                let isSmall = size < 32
+                if !isSmall || weather.report != nil {
+                    Text(weather.report.map { WeatherReport.degrees($0.temperature) } ?? "Погода")
+                        .font(.system(size: max(isSmall ? 9 : 11, size * (weather.report == nil ? 0.22 : 0.32)), weight: .semibold)).monospacedDigit()
+                }
+                if !isSmall {
+                    Text(weather.city.map { weather.report == nil && weather.isFailing ? "нет связи" : $0.name } ?? "выбрать город")
+                        .font(.system(size: max(9, size * 0.19))).opacity(0.8)
+                }
             }
             .lineLimit(1).foregroundStyle(.white)
             Spacer(minLength: 0)
@@ -130,7 +136,7 @@ struct DockWeatherView: View {
                     ForEach(report.hours(after: Date().timeIntervalSince1970, count: 4), id: \.time) { hour in
                         VStack(spacing: 4) {
                             Text(format(hour.time, "HH", report) + ":00").opacity(0.8)
-                            Image(systemName: WeatherCondition(code: hour.code, isDay: true).symbol).symbolRenderingMode(.multicolor).frame(height: 18)
+                            Image(systemName: WeatherCondition(code: hour.code, isDay: hour.isDay).symbol).symbolRenderingMode(.multicolor).frame(height: 18)
                             Text(WeatherReport.degrees(hour.temperature)).monospacedDigit()
                         }
                         .frame(maxWidth: .infinity)
@@ -183,7 +189,7 @@ struct WeatherCityPicker: View {
             TextField("Название города", text: $query).textFieldStyle(.roundedBorder).labelsHidden().onSubmit { weather.search(query) }
             Button("Найти") { weather.search(query) }
         }
-        ForEach(weather.found, id: \.latitude) { city in
+        ForEach(weather.found, id: \.self) { city in
             HStack {
                 Text(city.name)
                 Text(city.place).foregroundStyle(.secondary)
