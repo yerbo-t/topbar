@@ -35,6 +35,9 @@ final class DockModel: ObservableObject {
     /// Ряд или вид изменились: панели пора пересчитать размер.
     var onChange: (() -> Void)?
     var onShowSettings: (() -> Void)?
+    var onShowGroups: (() -> Void)?
+    /// Группа, открытая на странице «Группы» окна программы.
+    @Published var editedGroupId: String?
     var onUseSystemDock: (() -> Void)?
     /// Плеер тот же, что на острове.
     let island: IslandViewModel
@@ -193,6 +196,12 @@ final class DockModel: ObservableObject {
         let id = UUID().uuidString
         items = DockLayout.adding(.group(DockGroup(id: id, name: "Группа", apps: [])), to: items)
         return id
+    }
+    /// «+» в окошке группы: приложения добавляют на странице групп, там поиск и отметки.
+    func editGroup(_ groupId: String) {
+        openPopoverId = nil
+        editedGroupId = groupId
+        onShowGroups?()
     }
     func renameGroup(_ groupId: String, to name: String) { items = DockLayout.renaming(groupId, to: name, in: items) }
     func move(_ id: String, onto target: String) { items = DockLayout.moving(id, onto: target, in: items) }

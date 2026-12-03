@@ -200,15 +200,32 @@ struct DockButtonStyle: ButtonStyle {
     }
 }
 
+/// Щелчок по ячейке с коротким затемнением в ответ. Отклик после щелчка, а не на нажатие: жест, следящий за нажатой
+/// кнопкой мыши, отнял бы перенос ячейки.
+private struct DockTap: ViewModifier {
+    let action: () -> Void
+    @State private var isFlashing = false
+
+    func body(content: Content) -> some View {
+        content
+            .brightness(isFlashing ? -0.25 : 0)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                isFlashing = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { isFlashing = false }
+                action()
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, action)
+    }
+}
+
 extension View {
     /// Щелчок по ячейке ряда. Не `Button`: в панели Dock перенос с кнопки не начинается (проверено на macOS 27.2),
     /// с обычного вида — начинается.
     func dockTap(_ action: @escaping () -> Void) -> some View {
-        contentShape(Rectangle())
-            .onTapGesture(perform: action)
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(.default, action)
+        modifier(DockTap(action: action))
     }
 
     /// Подпись над значком под курсором и точка у запущенного — не занимают места в ряду.
@@ -305,7 +322,7 @@ struct DockGroupView: View {
         .dockDecoration(name: group.name, isRunning: isRunning, hovering: $hovering)
         .accessibilityLabel("Группа «\(group.name)»")
         .popover(isPresented: Binding(get: { model.openPopoverId == group.id }, set: { if !$0, model.openPopoverId == group.id { model.openPopoverId = nil } }), arrowEdge: .top) {
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(84), spacing: 6), count: min(max(group.apps.count, 2), 4)), spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(84), spacing: 6), count: min(max(group.apps.count + 1, 2), 4)), spacing: 10) {
                 ForEach(group.apps, id: \.bundleId) { app in
                     Button { model.open(app) } label: {
                         VStack(spacing: 4) {
@@ -317,6 +334,17 @@ struct DockGroupView: View {
                     .buttonStyle(DockButtonStyle())
                     .contextMenu { Button("Убрать из группы") { model.removeFromGroup(app) } }
                 }
+                Button { model.editGroup(group.id) } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: "plus").font(.system(size: 20, weight: .medium))
+                            .frame(width: 48, height: 48)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4])))
+                        Text("Добавить").font(.system(size: 11))
+                    }
+                    .frame(width: 84)
+                }
+                .buttonStyle(DockButtonStyle())
+                .accessibilityLabel("Добавить приложение в группу")
             }
             .padding(14)
         }

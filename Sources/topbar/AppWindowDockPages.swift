@@ -12,7 +12,6 @@ struct DockPages: View {
     @StateObject private var metrics = DockMetrics()
     @State private var installed: [DockApp] = []
     @State private var query = ""
-    @State private var groupId: String?
 
     private static let previewWidth: CGFloat = 640
 
@@ -117,11 +116,11 @@ struct DockPages: View {
     // MARK: группы
 
     private var groups: some View {
-        let selected = model.groups.first { $0.id == groupId } ?? model.groups.first
+        let selected = model.groups.first { $0.id == model.editedGroupId } ?? model.groups.first
         return VStack(spacing: 8) {
             HStack {
                 if let selected {
-                    Picker("Группа", selection: Binding(get: { selected.id }, set: { groupId = $0 })) {
+                    Picker("Группа", selection: Binding(get: { selected.id }, set: { model.editedGroupId = $0 })) {
                         ForEach(model.groups, id: \.id) { Text($0.name).tag($0.id) }
                     }
                     .frame(maxWidth: 220)
@@ -130,7 +129,7 @@ struct DockPages: View {
                     Button("Расформировать") { model.ungroup(selected.id) }
                 }
                 Spacer()
-                Button("Новая группа") { groupId = model.addGroup() }
+                Button("Новая группа") { model.editedGroupId = model.addGroup() }
             }
             if let selected {
                 search

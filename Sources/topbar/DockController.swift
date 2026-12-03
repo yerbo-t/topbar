@@ -28,6 +28,7 @@ final class DockController {
     var onToggle: (() -> Void)?
     /// Открыть окно программы на разделе Dock.
     var onShowSettings: (() -> Void)?
+    var onShowGroups: (() -> Void)?
 
     init(island: IslandViewModel, isPreview: Bool = false) {
         self.isPreview = isPreview
@@ -46,6 +47,7 @@ final class DockController {
         panel.contentView = host
         model.onChange = { [weak self] in DispatchQueue.main.async { self?.relayout() } }
         model.onShowSettings = { [weak self] in self?.showSettings() }
+        model.onShowGroups = { [weak self] in self?.onShowGroups?() }
         // Из своего меню: панель уберётся вместе с меню, поэтому после того, как оно закроется.
         model.onUseSystemDock = { [weak self] in DispatchQueue.main.async { self?.setEnabled(false) } }
     }
