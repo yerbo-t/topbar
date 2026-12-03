@@ -3,6 +3,25 @@ import Foundation
 /// Размер значка, при котором ряд влезает в экран.
 public enum DockSizing {
     public static let smallest: Double = 24
+    public static let separatorWidth: Double = 9
+    /// Поля подложки слева и справа.
+    public static let padding: Double = 10
+    /// Музыка с обложкой, названием и кнопками шире значка во столько раз.
+    public static let musicUnits: Double = 3.6
+
+    public static func measure(_ tiles: [DockTile], spacing: Double) -> (units: Double, fixed: Double) {
+        var units = 0.0
+        var fixed = Double(max(tiles.count - 1, 0)) * spacing + 2 * padding
+        for tile in tiles {
+            switch tile.kind {
+            case .separator: fixed += separatorWidth
+            case .item(.spacer): units += 0.5
+            case .item(.music): units += musicUnits
+            default: units += 1
+            }
+        }
+        return (units, fixed)
+    }
 
     /// `units` — сколько ширин значка занимает ряд, `fixed` — ширина, не зависящая от значка (промежутки, поля, черты).
     public static func iconSize(preferred: Double, units: Double, fixed: Double, available: Double) -> Double {

@@ -1,0 +1,244 @@
+import AppKit
+import SwiftUI
+import TopbarCore
+
+/// Свой Dock: панель у нижнего края, показ по мыши и замена системного.
+@MainActor
+final class DockController {
+    private static let enabledKey = "dockEnabled"
+    private static let backupKey = "dockSystemBackup"
+
+    let model: DockModel
+    private lazy var settings = DockSettingsController(model: model, controller: self)
+    private let metrics = DockMetrics()
+    private let panel: NSPanel
+    private let host: NSHostingView<DockView>
+    private var reveal = DockReveal()
+    private var monitors: [Any] = []
+    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private var revealTimer: Timer?
+    private var badgeTimer: Timer?
+    private var watchdog: Process?
+    private var isMenuOpen = false
+    private var screen: NSScreen?
+    /// Пробный показ (`--debug-dock-preview`): системный Dock не трогаем и ничего не сохраняем.
+    private let isPreview: Bool
+    private(set) var isRunning = false
+
+    init(island: IslandViewModel, isPreview: Bool = false) {
+        self.isPreview = isPreview
+        model = DockModel(island: island, isPreview: isPreview)
+        panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.isFloatingPanel = true
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)))
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = false
+        panel.hidesOnDeactivate = false
+        // Как у списка значков: спрятанное окно «на всех столах» система может оставить не на всех.
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        host = NSHostingView(rootView: DockView(model: model, metrics: metrics))
+        host.sizingOptions = []
+        panel.contentView = host
+        model.onChange = { [weak self] in DispatchQueue.main.async { self?.relayout() } }
+        model.onShowSettings = { [weak self] in self?.showSettings() }
+    }
+
+    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
+
+    /// При запуске приложения: включён — спрятать системный и показать свой; выключен, а прежние значения лежат
+    /// (прошлый запуск оборвался) — вернуть системный.
+    func launch() {
+        if isEnabled {
+            start()
+        } else if let backup = storedBackup, SystemDock.isHidden {
+            SystemDock.restore(backup)
+            storedBackup = nil
+        }
+    }
+
+    /// Только для проверки: `--debug-dock-preview <настройки Dock>`, с `--debug-dock-shown` — виден всегда и с музыкой и группой.
+    func startPreview(_ prefs: [String: Any], arguments: [String]) {
+        model.importFromSystemDock(prefs)
+        if arguments.contains("--debug-dock-shown") {
+            model.style.isAlwaysVisible = true
+            model.addMusic()
+            for case .app(let app) in model.items.suffix(8).prefix(3) { model.group(app, into: model.groups.first?.id) }
+        }
+        start()
+        if arguments.contains("--debug-dock-settings") { showSettings() }
+    }
+
+    func setEnabled(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Self.enabledKey)
+        if on {
+            start()
+        } else {
+            settings.close()
+            shutdown()
+        }
+    }
+
+    func showSettings() {
+        model.openGroupId = nil
+        settings.show()
+        update()
+    }
+
+    var isShowingSettings: Bool { settings.isShown }
+
+    private func start() {
+        guard !isRunning else { return }
+        isRunning = true
+        if !model.hasItems { model.importFromSystemDock(SystemDock.preferences()) }
+        if !isPreview {
+            // Пока системный уже спрятан нами (прошлый запуск не успел вернуть), прежними остаются сохранённые значения.
+            let backup = SystemDock.isHidden ? storedBackup ?? SystemDock.current() : SystemDock.current()
+            storedBackup = backup
+            SystemDock.hide()
+            watchdog = SystemDock.startWatchdog(backup)
+        }
+        model.startWatching()
+        install()
+        relayout()
+    }
+
+    /// Убрать свой Dock и вернуть системный. Выбор владельца (включён или нет) не меняется: это и выход из приложения.
+    func shutdown() {
+        guard isRunning else { return }
+        isRunning = false
+        for monitor in monitors { NSEvent.removeMonitor(monitor) }
+        monitors = []
+        for (center, observer) in observers { center.removeObserver(observer) }
+        observers = []
+        revealTimer?.invalidate()
+        badgeTimer?.invalidate()
+        model.stopWatching()
+        panel.orderOut(nil)
+        reveal = DockReveal()
+        if !isPreview {
+            watchdog?.terminate()
+            watchdog = nil
+            if let backup = storedBackup { SystemDock.restore(backup); storedBackup = nil }
+        }
+    }
+
+    private var storedBackup: SystemDockBackup? {
+        get { UserDefaults.standard.data(forKey: Self.backupKey).flatMap { try? JSONDecoder().decode(SystemDockBackup.self, from: $0) } }
+        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.backupKey) }
+    }
+
+    private func install() {
+        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in MainActor.assumeIsolated { self?.update() } }) {
+            monitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.update() }
+            return event
+        }) { monitors.append(local) }
+        func observe(_ center: NotificationCenter, _ name: Notification.Name, _ action: @escaping @MainActor (DockController) -> Void) {
+            observers.append((center, center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if let self { action(self) } }
+            }))
+        }
+        observe(.default, NSMenu.didBeginTrackingNotification) { $0.isMenuOpen = true }
+        observe(.default, NSMenu.didEndTrackingNotification) { $0.isMenuOpen = false; $0.update() }
+        observe(.default, NSApplication.didChangeScreenParametersNotification) { $0.screen = nil; $0.relayout() }
+        // Видимую панель на новый стол переносит только показ заново.
+        observe(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification) { controller in
+            guard controller.panel.isVisible else { return }
+            controller.panel.orderOut(nil)
+            controller.panel.orderFrontRegardless()
+        }
+        // Пока Dock на экране, перечитываем счётчики и проверяем, не пора ли прятаться (мышь могла уйти без событий).
+        let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.panel.isVisible else { return }
+                self.model.refreshBadges()
+                self.update()
+            }
+        }
+        timer.tolerance = 0.5
+        RunLoop.main.add(timer, forMode: .common)
+        badgeTimer = timer
+    }
+
+    /// Мышь двинулась или подошёл срок: показать или убрать.
+    func update() {
+        guard isRunning else { return }
+        let alwaysShown = model.style.isAlwaysVisible || settings.isShown
+        if alwaysShown {
+            revealTimer?.invalidate()
+            if !panel.isVisible { show() }
+            return
+        }
+        let mouse = NSEvent.mouseLocation
+        let under = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame.insetBy(dx: 0, dy: -1), false) }
+        let atEdge = under.map { mouse.y <= $0.frame.minY + 2 } ?? false
+        var area = panel.frame
+        area.size.height -= DockView.labelHeight
+        let overDock = reveal.isShown && area.insetBy(dx: -4, dy: -4).contains(mouse)
+        if atEdge, !reveal.isShown { screen = under }
+        let isHeld = isMenuOpen || model.openGroupId != nil
+        if reveal.update(atEdge: atEdge, overDock: overDock, isHeld: isHeld, now: ProcessInfo.processInfo.systemUptime) {
+            reveal.isShown ? show() : hide()
+        } else if !reveal.isShown, panel.isVisible, !isHeld, !overDock {
+            hide()      // остался на экране после режима «виден всегда» или окна настройки
+        }
+        revealTimer?.invalidate()
+        if let deadline = reveal.deadline {
+            let timer = Timer(timeInterval: max(0.01, deadline - ProcessInfo.processInfo.systemUptime + 0.005), repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.update() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            revealTimer = timer
+        }
+    }
+
+    private var currentScreen: NSScreen? { screen.flatMap { NSScreen.screens.contains($0) ? $0 : nil } ?? NSScreen.screens.first }
+
+    private func frame(on screen: NSScreen) -> NSRect {
+        let row = DockSizing.measure(model.tiles, spacing: model.style.spacing)
+        let size = DockSizing.iconSize(preferred: model.style.iconSize, units: row.units, fixed: row.fixed, available: screen.frame.width - 16)
+        metrics.iconSize = size
+        let width = (row.units * size + row.fixed).rounded(.up)
+        let height = size + 14 + DockView.labelHeight + DockView.margin
+        return NSRect(x: (screen.frame.midX - width / 2).rounded(), y: screen.frame.minY, width: width, height: height)
+    }
+
+    private func relayout() {
+        guard isRunning, let screen = currentScreen else { return }
+        let target = frame(on: screen)
+        if panel.isVisible { panel.setFrame(target, display: true) }
+        update()
+    }
+
+    private func show() {
+        guard let screen = currentScreen else { return }
+        let target = frame(on: screen)
+        model.refreshRunning()
+        model.refreshBadges()
+        panel.setFrame(Look.reduceMotion ? target : target.offsetBy(dx: 0, dy: -target.height / 2), display: true)
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.16
+            panel.animator().alphaValue = 1
+            panel.animator().setFrame(target, display: true)
+        }
+    }
+
+    private func hide() {
+        model.openGroupId = nil
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.14
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.reveal.isShown, !self.model.style.isAlwaysVisible, !self.settings.isShown else { return }
+                self.panel.orderOut(nil)
+            }
+        })
+    }
+}

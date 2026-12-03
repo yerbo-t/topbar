@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: IslandViewModel!
     private var panel: IslandPanelController!
     private var menu: MenuController!
+    private var dock: DockController!
     private let system = SystemState()
     private let updater = AppUpdater()
     private let telemetry = Telemetry()
@@ -35,6 +36,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         model.startPlayerIfEnabled()
+        // Пробный показ: системный Dock не трогается, закреплённое берётся из переданного файла настроек Dock.
+        if let i = CommandLine.arguments.firstIndex(of: "--debug-dock-preview"), i + 1 < CommandLine.arguments.count {
+            dock = DockController(island: model, isPreview: true)
+            let prefs = NSDictionary(contentsOfFile: CommandLine.arguments[i + 1]) as? [String: Any] ?? [:]
+            dock.startPreview(prefs, arguments: CommandLine.arguments)
+        } else {
+            dock = DockController(island: model)
+            dock.launch()
+        }
+        menu.dock = dock
         if !CommandLine.arguments.contains("--skip-onboarding") || CommandLine.arguments.contains("--debug-updater") { updater.start() }
         if CommandLine.arguments.contains("--debug-ping") { telemetry.pingIfNeeded() }
         if CommandLine.arguments.contains("--debug-feedback") {
@@ -90,7 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func applicationWillTerminate(_ notification: Notification) { hub?.stop(); model?.player.stop() }
+    func applicationWillTerminate(_ notification: Notification) { dock?.shutdown(); hub?.stop(); model?.player.stop() }
 
     private func fatal(_ title: String, _ text: String) {
         let alert = NSAlert()

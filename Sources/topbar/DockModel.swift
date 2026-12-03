@@ -1,0 +1,157 @@
+import AppKit
+import ApplicationServices
+import Combine
+import TopbarCore
+import UniformTypeIdentifiers
+
+/// Что показывает свой Dock и что с этим можно сделать.
+@MainActor
+final class DockModel: ObservableObject {
+    static let tileType = UTType(exportedAs: "dev.topbar.dock-tile")
+    private static let itemsKey = "dockItems"
+    private static let styleKey = "dockStyle"
+
+    @Published var items: [DockItem] = [] { didSet { save(items, Self.itemsKey); rebuild() } }
+    @Published var style = DockStyle() { didSet { save(style, Self.styleKey); onChange?() } }
+    @Published private(set) var tiles: [DockTile] = []
+    /// Счётчики на значках по пути приложения.
+    @Published private(set) var badges: [String: String] = [:]
+    /// Раскрытая группа: пока открыта, Dock не прячется.
+    @Published var openGroupId: String?
+    @Published private(set) var isTrashFull = false
+
+    /// Ряд или вид изменились: панели пора пересчитать размер.
+    var onChange: (() -> Void)?
+    var onShowSettings: (() -> Void)?
+    /// Плеер тот же, что на острове.
+    let island: IslandViewModel
+    /// Пробный показ ничего не сохраняет.
+    private let isPreview: Bool
+    private var observers: [NSObjectProtocol] = []
+    private var running: [DockApp] = []
+
+    init(island: IslandViewModel, isPreview: Bool = false) {
+        self.island = island
+        self.isPreview = isPreview
+        items = load([DockItem].self, Self.itemsKey) ?? []
+        style = load(DockStyle.self, Self.styleKey) ?? DockStyle()
+    }
+
+    var hasItems: Bool { !items.isEmpty }
+
+    func importFromSystemDock(_ prefs: [String: Any]) { items = DockImport.items(from: prefs) }
+
+    func startWatching() {
+        guard observers.isEmpty else { return }
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshRunning() }
+            })
+        }
+        refreshRunning()
+    }
+
+    func stopWatching() {
+        for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        observers = []
+    }
+
+    func refreshRunning() {
+        running = NSWorkspace.shared.runningApplications.compactMap { app in
+            guard app.activationPolicy == .regular, !app.isTerminated, let id = app.bundleIdentifier, let url = app.bundleURL else { return nil }
+            return DockApp(bundleId: id, path: url.path, name: app.localizedName ?? id)
+        }
+        rebuild()
+    }
+
+    private func rebuild() {
+        let next = DockLayout.tiles(items: items, running: running)
+        guard next != tiles else { return }
+        tiles = next
+        onChange?()
+    }
+
+    /// Счётчики и корзина: перечитываются, пока Dock на экране.
+    func refreshBadges() {
+        isTrashFull = SystemDock.preferences()["trash-full"] as? Bool ?? false
+        guard AXIsProcessTrusted(), let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else {
+            badges = [:]
+            return
+        }
+        func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+        }
+        let app = AXUIElementCreateApplication(dock.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 0.3)
+        var found: [String: String] = [:]
+        for list in attribute(app, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+            for item in attribute(list, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+                guard let label = attribute(item, "AXStatusLabel") as? String, !label.isEmpty,
+                      let url = attribute(item, kAXURLAttribute) as? URL else { continue }
+                found[url.path] = label
+            }
+        }
+        if found != badges { badges = found }
+    }
+
+    // MARK: действия
+
+    func icon(path: String) -> NSImage { NSWorkspace.shared.icon(forFile: path) }
+
+    /// Открывает через службы запуска: так разворачивается и свёрнутое окно.
+    func open(_ app: DockApp) {
+        openGroupId = nil
+        NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: app.path), configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    func open(path: String) { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+
+    func openTrash() {
+        if let url = FileManager.default.urls(for: .trashDirectory, in: .userDomainMask).first { NSWorkspace.shared.open(url) }
+    }
+
+    func reveal(path: String) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+
+    func runningApp(_ bundleId: String) -> NSRunningApplication? { NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).first }
+
+    func hide(_ app: DockApp) { runningApp(app.bundleId)?.hide() }
+    func quit(_ app: DockApp) { runningApp(app.bundleId)?.terminate() }
+
+    func isPinned(_ app: DockApp) -> Bool { items.contains { $0.id == "app:\(app.bundleId)" } }
+    func pin(_ app: DockApp) { items = DockLayout.pinning(app, in: items) }
+    func remove(_ id: String) { items = DockLayout.removing(id, from: items) }
+    func move(_ id: String, onto target: String) { items = DockLayout.moving(id, onto: target, in: items) }
+    func group(_ app: DockApp, into groupId: String?) { items = DockLayout.grouping(app, into: groupId, newId: UUID().uuidString, in: items) }
+    func removeFromGroup(_ app: DockApp) { items = DockLayout.pinning(app, in: DockLayout.taking(app.bundleId, from: items)) }
+    func ungroup(_ id: String) { openGroupId = nil; items = DockLayout.ungrouping(id, in: items) }
+    func rename(_ id: String, to name: String) { items = DockLayout.renaming(id, to: name, in: items) }
+    func addSpacer() { items = DockLayout.adding(.spacer(id: UUID().uuidString), to: items) }
+    func addMusic() { if !items.contains(.music) { items = DockLayout.adding(.music, to: items) } }
+    func addFolder(path: String) { if !items.contains(.folder(path: path)) { items.append(.folder(path: path)) } }
+    func addApp(at url: URL) {
+        guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return }
+        pin(DockApp(bundleId: id, path: url.path, name: FileManager.default.displayName(atPath: url.path)))
+    }
+
+    var groups: [DockGroup] { items.compactMap { if case .group(let group) = $0 { group } else { nil } } }
+
+    func open(files: [URL], with app: DockApp) {
+        NSWorkspace.shared.open(files, withApplicationAt: URL(fileURLWithPath: app.path), configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    func trash(_ files: [URL]) { NSWorkspace.shared.recycle(files) { _, _ in } }
+
+    // MARK: хранение
+
+    private func load<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
+        guard !isPreview, let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    private func save<T: Encodable>(_ value: T, _ key: String) {
+        guard !isPreview, let data = try? JSONEncoder().encode(value) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+}

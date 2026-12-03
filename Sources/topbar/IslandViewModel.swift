@@ -224,6 +224,14 @@ final class IslandViewModel: ObservableObject {
 
     var mediaSourceName: String? { mediaSourceApp?.localizedName }
 
+    /// Для своего Dock: открыть источник музыки, не трогая остров.
+    func activateMediaSource() -> Bool {
+        guard let app = mediaSourceApp else { return false }
+        app.unhide()
+        app.activate()
+        return true
+    }
+
     /// Вывести вперёд приложение-источник музыки и свернуть остров.
     func openMediaSource() {
         guard let app = mediaSourceApp else { return }

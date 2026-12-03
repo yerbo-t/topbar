@@ -34,6 +34,7 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
     /// Сообщение автору об использовании (nil или недоступно — в этой сборке не используется).
     var telemetry: Telemetry?
+    var dock: DockController?
 
     override init() {
         if Settings.hidesMenuBarIcons { MenuBarHider.seedPositions() }
@@ -183,6 +184,12 @@ final class MenuController: NSObject, NSMenuDelegate {
         let hiding = item("Сворачивать значки меню", #selector(toggleHiding))
         hiding.state = hider.isEnabled ? .on : .off
         menu.addItem(hiding)
+        if let dock {
+            let own = item("Свой Dock", #selector(toggleDock))
+            own.state = dock.isEnabled ? .on : .off
+            menu.addItem(own)
+            if dock.isEnabled { menu.addItem(item("Настроить Dock…", #selector(openDockSettings))) }
+        }
         menu.addItem(.separator())
         let login = item("Запускать при входе", #selector(toggleLogin))
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -237,6 +244,22 @@ final class MenuController: NSObject, NSMenuDelegate {
         updateIcon()
     }
     @objc func quit() { NSApp.terminate(nil) }
+
+    @objc func toggleDock() {
+        guard let dock else { return }
+        if !dock.isEnabled {
+            let alert = NSAlert()
+            alert.messageText = "Включить свой Dock?"
+            alert.informativeText = "Системный Dock спрячется, вместо него topbar покажет свой — он выезжает, когда мышь у нижнего края. Выключение или выход из topbar вернут всё как было."
+            alert.addButton(withTitle: "Включить")
+            alert.addButton(withTitle: "Отмена")
+            NSApp.activate(ignoringOtherApps: true)
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        dock.setEnabled(!dock.isEnabled)
+    }
+
+    @objc func openDockSettings() { dock?.showSettings() }
 
     @objc func toggleLogin() {
         do {

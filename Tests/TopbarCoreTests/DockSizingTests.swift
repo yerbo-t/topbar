@@ -2,6 +2,13 @@ import XCTest
 @testable import TopbarCore
 
 final class DockSizingTests: XCTestCase {
+    func testSpacersAndMusicTakeTheirShareAndSeparatorsAreFixed() {
+        let tiles = [DockTile(.item(.spacer(id: "s"))), DockTile(.item(.music)), DockTile(.separator("end")), DockTile(.trash)]
+        let row = DockSizing.measure(tiles, spacing: 6)
+        XCTAssertEqual(row.units, 0.5 + DockSizing.musicUnits + 1)
+        XCTAssertEqual(row.fixed, DockSizing.separatorWidth + 3 * 6 + 2 * DockSizing.padding)
+    }
+
     func testKeepsPreferredSizeWhenRowFits() {
         XCTAssertEqual(DockSizing.iconSize(preferred: 52, units: 10, fixed: 80, available: 1500), 52)
     }
