@@ -63,14 +63,16 @@ struct DockPages: View {
     private var preview: some View {
         let row = DockSizing.measure(model.tiles, spacing: model.style.spacing)
         let size = DockSizing.iconSize(preferred: model.style.iconSize, units: row.units, fixed: row.fixed, available: Self.previewWidth)
-        return ScrollView(.horizontal, showsIndicators: false) {
-            DockView(model: model, metrics: metrics)
-                // Место под подписи в образце не нужно.
-                .padding(.top, 10 - DockView.labelHeight)
-                .allowsHitTesting(false)
-                .frame(minWidth: Self.previewWidth + 20)
-        }
-        .frame(height: size + 32)
+        // Длинный ряд и при самых мелких значках шире окна — образец уменьшается целиком, а не обрезается.
+        let scale = min(1, Self.previewWidth / max(row.units * size + row.fixed, 1))
+        return DockView(model: model, metrics: metrics)
+            // Место под подписи в образце не нужно.
+            .padding(.top, 10 - DockView.labelHeight)
+            .allowsHitTesting(false)
+            .fixedSize()
+            .scaleEffect(scale)
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .frame(height: size + 32)
         .background(LinearGradient(colors: [Color(red: 0.1, green: 0.16, blue: 0.55), Color(red: 0.28, green: 0.16, blue: 0.45)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing))
         .clipShape(RoundedRectangle(cornerRadius: 14))
