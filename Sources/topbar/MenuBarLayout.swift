@@ -124,12 +124,13 @@ enum MenuBarLayout {
     }
 
     /// macOS 27: какое место задать новому выталкивателю, чтобы он встал впритык слева от знака (`PusherSeat`); nil — без
-    /// «Универсального доступа», строка не прочиталась или сам знак не поместился.
+    /// «Универсального доступа», строка не прочиталась или черте у знака нет места (строка переполнена).
     static func pusherSeed(on screen: NSScreen, control: CGRect) -> Double? {
         guard AXIsProcessTrusted(),
               let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
               let bar = agentBar(on: CGDisplayBounds(id), skipping: ProcessInfo.processInfo.processIdentifier) else { return nil }
-        if let overflow = bar.overflow, control.minX < overflow.maxX, control.maxX > overflow.minX { return nil }
+        // Ширина окна черты — до 24 пт.
+        guard PusherSeat.hasRoom(controlMinX: Double(control.minX), overflow: bar.overflow, dividerWidth: 24) else { return nil }
         return PusherSeat.seed(others: bar.items, controlMinX: Double(control.minX))
     }
 

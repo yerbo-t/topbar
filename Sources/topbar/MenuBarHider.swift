@@ -19,6 +19,9 @@ import TopbarCore
 /// переставляет сам владелец ⌘ + перетаскиванием, и прячется всё левее неё.
 @MainActor
 final class MenuBarHider {
+    /// Значки спрятали или вернули: место справа от выреза стало другим.
+    static let didToggle = Notification.Name("topbar.menuBarHiderDidToggle")
+
     enum Toggle { case changed, nothingToHide }
 
     /// Длина выталкивателя в свёрнутом виде: зависит от версии macOS и ширины экранов.
@@ -226,6 +229,7 @@ final class MenuBarHider {
         Self.trace(collapsed ? "значки свёрнуты" : "значки показаны")
         UserDefaults.standard.set(collapsed, forKey: Self.collapsedKey)
         applyLength()
+        NotificationCenter.default.post(name: Self.didToggle, object: nil)
         if collapsed {
             // Если знак оказался левее выталкивателя, он уехал за экран вместе со всем остальным — вернём всё.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
