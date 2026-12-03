@@ -11,14 +11,14 @@ public enum DockSizing {
     /// Таймер с цифрами — тоже.
     public static let timerUnits: Double = 1.8
 
-    public static func measure(_ tiles: [DockTile], spacing: Double) -> (units: Double, fixed: Double) {
+    public static func measure(_ tiles: [DockTile], spacing: Double, isMusicNarrow: Bool = false) -> (units: Double, fixed: Double) {
         var units = 0.0
         var fixed = Double(max(tiles.count - 1, 0)) * spacing + 2 * padding
         for tile in tiles {
             switch tile.kind {
             case .separator: fixed += separatorWidth
             case .item(.spacer): units += 0.5
-            case .item(.music): units += musicUnits
+            case .item(.music): units += isMusicNarrow ? 1 : musicUnits
             case .item(.timer): units += timerUnits
             default: units += 1
             }

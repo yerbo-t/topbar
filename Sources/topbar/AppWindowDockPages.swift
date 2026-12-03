@@ -61,7 +61,7 @@ struct DockPages: View {
     }
 
     private var preview: some View {
-        let row = DockSizing.measure(model.tiles, spacing: model.style.spacing)
+        let row = DockSizing.measure(model.tiles, spacing: model.style.spacing, isMusicNarrow: model.style.isMusicNarrow)
         let size = DockSizing.iconSize(preferred: model.style.iconSize, units: row.units, fixed: row.fixed, available: Self.previewWidth)
         // Длинный ряд и при самых мелких значках шире окна — образец уменьшается целиком, а не обрезается.
         let scale = min(1, Self.previewWidth / max(row.units * size + row.fixed, 1))
@@ -150,6 +150,9 @@ struct DockPages: View {
         Form {
             Section("Виджеты и разделители") {
                 widgetToggle("Музыка: обложка, название и кнопки", .music)
+                if model.items.contains(.music) {
+                    Toggle("Музыка узким значком (кнопки — по щелчку)", isOn: Binding(get: { model.style.isMusicNarrow }, set: { model.style.isMusicNarrow = $0 }))
+                }
                 widgetToggle("Дата: щелчок открывает Календарь", .date)
                 widgetToggle("Таймер и секундомер", .timer)
                 HStack {

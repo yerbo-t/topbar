@@ -67,7 +67,10 @@ struct DockTileView: View {
                 .modifier(Reorder(model: model, id: tile.id, files: nil))
         case .item(.music):
             DockMusicView(model: model, island: model.island, size: size)
-                .contextMenu { Button("Убрать музыку из Dock") { model.remove(tile.id) } }
+                .contextMenu {
+                    Toggle("Узкий вид", isOn: Binding(get: { model.style.isMusicNarrow }, set: { model.style.isMusicNarrow = $0 }))
+                    Button("Убрать музыку из Dock") { model.remove(tile.id) }
+                }
                 .modifier(Reorder(model: model, id: tile.id, files: nil))
         case .item(.date):
             DockDateView(size: size)
@@ -317,48 +320,6 @@ struct DockGroupView: View {
             Button("Расформировать") { model.ungroup(group.id) }
             Divider()
             DockCommonMenu(model: model)
-        }
-    }
-}
-
-/// Музыка: обложка, название и три кнопки на том же плеере, что и остров.
-struct DockMusicView: View {
-    let model: DockModel
-    @ObservedObject var island: IslandViewModel
-    let size: CGFloat
-
-    var body: some View {
-        let width = size * DockSizing.musicUnits
-        HStack(spacing: size * 0.12) {
-            Button { openSource() } label: { ArtworkView(image: island.artwork, size: size, radius: size * 0.2) }
-                .buttonStyle(DockButtonStyle())
-                .accessibilityLabel("Открыть источник музыки")
-            VStack(alignment: .leading, spacing: 2) {
-                Text(island.nowPlaying?.title ?? "Музыка не играет")
-                    .font(.system(size: max(10, size * 0.21), weight: .semibold)).lineLimit(1)
-                if let playing = island.nowPlaying {
-                    HStack(spacing: size * 0.16) {
-                        control("backward.fill", "Предыдущий") { island.mediaPrevious() }
-                        control(playing.playing ? "pause.fill" : "play.fill", playing.playing ? "Пауза" : "Играть") { island.mediaToggle() }
-                        control("forward.fill", "Следующий") { island.mediaNext() }
-                    }
-                }
-            }
-            .foregroundStyle(.white)
-            Spacer(minLength: 0)
-        }
-        .frame(width: width, height: size)
-    }
-
-    private func control(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).font(.system(size: max(10, size * 0.24))).frame(width: size * 0.38, height: size * 0.42) }
-            .buttonStyle(DockButtonStyle())
-            .accessibilityLabel(label)
-    }
-
-    private func openSource() {
-        if !island.activateMediaSource() {
-            NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Music.app"), configuration: NSWorkspace.OpenConfiguration())
         }
     }
 }

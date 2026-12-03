@@ -16,6 +16,8 @@ public struct DockStyle: Codable, Equatable, Sendable {
     /// Стекло, как у системного Dock; выключенное — подложка своего цвета и плотности.
     public var isGlass = true
     public var isAlwaysVisible = false
+    /// Музыка одним значком-обложкой; кнопки и ход трека — в окошке по щелчку.
+    public var isMusicNarrow = false
 
     public init() {}
 
@@ -34,6 +36,7 @@ public struct DockStyle: Codable, Equatable, Sendable {
         tint = Self.rgb(color) == nil ? defaults.tint : color
         isGlass = (try? values.decode(Bool.self, forKey: .isGlass)) ?? defaults.isGlass
         isAlwaysVisible = (try? values.decode(Bool.self, forKey: .isAlwaysVisible)) ?? defaults.isAlwaysVisible
+        isMusicNarrow = (try? values.decode(Bool.self, forKey: .isMusicNarrow)) ?? defaults.isMusicNarrow
     }
 
     /// Составляющие цвета 0…1; nil — не «#rrggbb».

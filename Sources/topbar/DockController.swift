@@ -213,7 +213,7 @@ final class DockController {
     private var currentScreen: NSScreen? { screen.flatMap { NSScreen.screens.contains($0) ? $0 : nil } ?? NSScreen.screens.first }
 
     private func frame(on screen: NSScreen) -> NSRect {
-        var row = DockSizing.measure(model.tiles, spacing: model.style.spacing)
+        var row = DockSizing.measure(model.tiles, spacing: model.style.spacing, isMusicNarrow: model.style.isMusicNarrow)
         if model.book.profiles.count > 1 { row = (row.units + 1, row.fixed + model.style.spacing) }
         let size = DockSizing.iconSize(preferred: model.style.iconSize, units: row.units, fixed: row.fixed, available: screen.frame.width - 16)
         metrics.iconSize = size

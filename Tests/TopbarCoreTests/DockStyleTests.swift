@@ -35,4 +35,9 @@ final class DockStyleTests: XCTestCase {
         style.isGlass = false
         XCTAssertFalse(try JSONDecoder().decode(DockStyle.self, from: JSONEncoder().encode(style)).isGlass)
     }
+
+    func testMusicIsWideUnlessChosenNarrow() throws {
+        XCTAssertFalse(try JSONDecoder().decode(DockStyle.self, from: Data("{}".utf8)).isMusicNarrow)
+        XCTAssertTrue(try JSONDecoder().decode(DockStyle.self, from: Data(#"{"isMusicNarrow":true}"#.utf8)).isMusicNarrow)
+    }
 }
