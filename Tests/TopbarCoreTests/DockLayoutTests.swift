@@ -40,6 +40,11 @@ final class DockLayoutTests: XCTestCase {
         XCTAssertEqual(result, [.group(DockGroup(id: "g", name: "Г", apps: [app("a"), app("b")]))])
     }
 
+    func testNewEmptyGroupSurvivesChangesToOtherApps() {
+        let items = DockLayout.adding(.group(DockGroup(id: "g", name: "Г", apps: [])), to: [.app(app("a"))])
+        XCTAssertEqual(DockLayout.taking("a", from: items).map(\.id), ["group:g"])
+    }
+
     func testUngroupingPutsAppsBack() {
         let items: [DockItem] = [.group(DockGroup(id: "g", name: "Г", apps: [app("a"), app("b")])), .music]
         XCTAssertEqual(DockLayout.ungrouping("g", in: items).map(\.id), ["app:a", "app:b", "music"])

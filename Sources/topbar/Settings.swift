@@ -29,6 +29,12 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "setupGuideAutoOpenedAt") }
     }
 
+    /// На острове показывается ряд закреплённых значков строки меню.
+    static var showsPinnedRow: Bool {
+        get { UserDefaults.standard.object(forKey: "showsPinnedRow") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "showsPinnedRow") }
+    }
+
     /// Плеер («Сейчас играет») показывается на острове.
     static var playerEnabled: Bool {
         get { UserDefaults.standard.object(forKey: playerKey) as? Bool ?? true }

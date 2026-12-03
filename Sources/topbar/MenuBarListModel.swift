@@ -73,7 +73,11 @@ final class MenuBarListModel: ObservableObject {
 
     var sections: MenuBarSections { MenuBarOrdering.sections(entries, prefs: prefs) }
     /// Закреплённые значки для ряда на острове (без доступа к строке меню значков нет — ряда тоже).
-    var pinnedRow: [MenuBarEntry] { trusted ? MenuBarOrdering.pinnedRow(entries, prefs: prefs) : [] }
+    var pinnedRow: [MenuBarEntry] { trusted && Settings.showsPinnedRow ? MenuBarOrdering.pinnedRow(entries, prefs: prefs) : [] }
+    func setShowsPinnedRow(_ on: Bool) {
+        Settings.showsPinnedRow = on
+        objectWillChange.send()
+    }
     /// В строке меню этих значков сейчас не видно (под вырезом или спрятаны кнопкой сворачивания).
     var notVisibleCount: Int { entries.filter { $0.visibility != .visible }.count }
 

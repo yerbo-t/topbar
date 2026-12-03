@@ -81,6 +81,7 @@ public enum DockLayout {
 
     /// Положить приложение в группу; `groupId == nil` — новая группа на месте приложения.
     public static func grouping(_ app: DockApp, into groupId: String?, newId: String, in items: [DockItem]) -> [DockItem] {
+        if let groupId, items.contains(where: { if case .group(let group) = $0 { group.id == groupId && group.apps.contains(app) } else { false } }) { return items }
         let place = items.firstIndex { $0.id == "app:\(app.bundleId)" }
         var result = taking(app.bundleId, from: items)
         if let groupId {
@@ -116,7 +117,7 @@ public enum DockLayout {
         items.compactMap { item in
             switch item {
             case .app(let app) where app.bundleId == bundleId: return nil
-            case .group(var group):
+            case .group(var group) where group.apps.contains(where: { $0.bundleId == bundleId }):
                 group.apps.removeAll { $0.bundleId == bundleId }
                 return group.apps.isEmpty ? nil : .group(group)
             default: return item
