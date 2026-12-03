@@ -18,6 +18,11 @@ public enum PusherPlacement {
         return strayIcons == 0 || strayIcons > repairedStrayCount
     }
 
+    /// Выталкиватель целиком правее знака: при сворачивании спрятался бы и сам знак.
+    public static func isRightOfControl(pusherMinX: Double, controlMaxX: Double, tolerance: Double = 4) -> Bool {
+        pusherMinX >= controlMaxX - tolerance
+    }
+
     /// Длина выталкивателя в свёрнутом виде. До macOS 27 — заведомо огромная: система убирает его вместе со всем, что левее.
     /// С macOS 27 слишком широкий значок система не раскладывает вовсе и ничего не прячет: замером (27.2.1, экран 1512 пт)
     /// принимается окно значка (длина + 16 пт отступов) не шире половины экрана. Тогда выталкиватель и всё левее него уходят
