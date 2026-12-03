@@ -14,6 +14,7 @@ struct DockView: View {
         let style = model.style
         let size = metrics.iconSize
         HStack(alignment: .center, spacing: style.spacing) {
+            if model.book.profiles.count > 1 { DockProfileTile(model: model, size: size) }
             ForEach(model.tiles) { tile in DockTileView(model: model, tile: tile, size: size) }
         }
         .padding(.horizontal, DockSizing.padding)
@@ -28,7 +29,7 @@ struct DockView: View {
                 shape.strokeBorder(.white.opacity(0.16), lineWidth: 1)
             }
         }
-        .contextMenu { Button("Настроить Dock…") { model.onShowSettings?() } }
+        .contextMenu { DockCommonMenu(model: model) }
         .padding(.top, Self.labelHeight)
         .padding(.bottom, Self.margin)
         .fixedSize()
@@ -123,7 +124,53 @@ struct DockTileView: View {
             if app.bundleId != DockApp.finder.bundleId { Button("Завершить") { model.quit(app) } }
         }
         Divider()
+        DockCommonMenu(model: model)
+    }
+}
+
+/// Общие пункты любого меню Dock: профиль, настройка, вернуть системный.
+struct DockCommonMenu: View {
+    @ObservedObject var model: DockModel
+
+    var body: some View {
+        Menu("Профиль") { DockProfileItems(model: model) }
         Button("Настроить Dock…") { model.onShowSettings?() }
+        Button("Вернуть системный Dock") { model.onUseSystemDock?() }
+    }
+}
+
+struct DockProfileItems: View {
+    @ObservedObject var model: DockModel
+
+    var body: some View {
+        ForEach(model.book.profiles) { profile in
+            Toggle(profile.name, isOn: Binding(get: { model.book.activeId == profile.id }, set: { _ in model.selectProfile(profile.id) }))
+        }
+        Divider()
+        Button("Новый профиль из этого") { model.addProfile(); model.onShowSettings?() }
+    }
+}
+
+/// Ячейка текущего профиля в начале ряда (когда профилей несколько): щелчок открывает выбор.
+struct DockProfileTile: View {
+    @ObservedObject var model: DockModel
+    let size: CGFloat
+    @State private var hovering = false
+
+    var body: some View {
+        Menu {
+            DockProfileItems(model: model)
+        } label: {
+            Text(String(model.book.active.name.prefix(2)))
+                .font(.system(size: size * 0.34, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .frame(width: size, height: size)
+        .background(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(.white.opacity(0.14)))
+        .dockDecoration(name: "Профиль: \(model.book.active.name)", isRunning: false, hovering: $hovering)
+        .accessibilityLabel("Профиль Dock: \(model.book.active.name)")
     }
 }
 
@@ -242,7 +289,8 @@ struct DockGroupView: View {
         }
         .contextMenu {
             Button("Расформировать") { model.ungroup(group.id) }
-            Button("Настроить Dock…") { model.onShowSettings?() }
+            Divider()
+            DockCommonMenu(model: model)
         }
     }
 }

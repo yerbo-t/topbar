@@ -34,7 +34,13 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
     /// Сообщение автору об использовании (nil или недоступно — в этой сборке не используется).
     var telemetry: Telemetry?
-    var dock: DockController?
+    var dock: DockController? {
+        didSet {
+            list.model.dock = dock
+            dock?.onToggle = { [weak self] in self?.list.model.dockChanged() }
+            list.model.onSwitchDock = { [weak self] own in self?.useOwnDock(own) }
+        }
+    }
 
     override init() {
         if Settings.hidesMenuBarIcons { MenuBarHider.seedPositions() }
@@ -247,7 +253,14 @@ final class MenuController: NSObject, NSMenuDelegate {
 
     @objc func toggleDock() {
         guard let dock else { return }
-        if !dock.isEnabled {
+        useOwnDock(!dock.isEnabled)
+    }
+
+    /// Первое включение объясняем окном; дальше переключатель срабатывает сразу.
+    private func useOwnDock(_ own: Bool) {
+        guard let dock, own != dock.isEnabled else { return }
+        if own, !dock.hasBeenUsed {
+            list.hide()
             let alert = NSAlert()
             alert.messageText = "Включить свой Dock?"
             alert.informativeText = "Системный Dock спрячется, вместо него topbar покажет свой — он выезжает, когда мышь у нижнего края. Выключение или выход из topbar вернут всё как было."
@@ -256,7 +269,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             NSApp.activate(ignoringOtherApps: true)
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
-        dock.setEnabled(!dock.isEnabled)
+        dock.setEnabled(own)
     }
 
     @objc func openDockSettings() { dock?.showSettings() }

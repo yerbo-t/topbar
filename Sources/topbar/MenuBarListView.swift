@@ -29,6 +29,7 @@ struct MenuBarListView: View {
                 .padding(.horizontal, 18).padding(.bottom, 10)
                 .accessibilityHint("Прячет значки левее знака topbar или возвращает их")
             }
+            if let dock = model.dock { DockSwitchView(model: model, dock: dock, dockModel: dock.model) }
             if !model.trusted {
                 accessPrompt
             } else if model.entries.isEmpty {
@@ -143,6 +144,37 @@ struct MenuBarListView: View {
             }
         }
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 14)
+    }
+}
+
+/// «Dock: системный | свой», а при своём — профиль и «Настроить».
+struct DockSwitchView: View {
+    @ObservedObject var model: MenuBarListModel
+    let dock: DockController
+    @ObservedObject var dockModel: DockModel
+    static func height(isOwn: Bool) -> CGFloat { isOwn ? 76 : 40 }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Picker("Dock", selection: Binding(get: { dock.isEnabled }, set: { model.onSwitchDock?($0) })) {
+                Text("Системный Dock").tag(false)
+                Text("Свой Dock").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            if dock.isEnabled {
+                HStack(spacing: 8) {
+                    Picker("Профиль", selection: Binding(get: { dockModel.book.activeId }, set: { dockModel.selectProfile($0) })) {
+                        ForEach(dockModel.book.profiles) { Text($0.name).tag($0.id) }
+                    }
+                    Button("Настроить…") { model.onClose?(); dock.showSettings() }
+                        .buttonStyle(PillButtonStyle(kind: .neutral, compact: true))
+                }
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .padding(.horizontal, 18)
+        .frame(height: Self.height(isOwn: dock.isEnabled), alignment: .top)
     }
 }
 

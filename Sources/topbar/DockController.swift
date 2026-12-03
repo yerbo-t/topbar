@@ -24,6 +24,8 @@ final class DockController {
     /// Пробный показ (`--debug-dock-preview`): системный Dock не трогаем и ничего не сохраняем.
     private let isPreview: Bool
     private(set) var isRunning = false
+    /// Переключили системный ↔ свой (из меню Dock, панели значков, настроек или меню приложения).
+    var onToggle: (() -> Void)?
 
     init(island: IslandViewModel, isPreview: Bool = false) {
         self.isPreview = isPreview
@@ -42,6 +44,8 @@ final class DockController {
         panel.contentView = host
         model.onChange = { [weak self] in DispatchQueue.main.async { self?.relayout() } }
         model.onShowSettings = { [weak self] in self?.showSettings() }
+        // Из своего меню: панель уберётся вместе с меню, поэтому после того, как оно закроется.
+        model.onUseSystemDock = { [weak self] in DispatchQueue.main.async { self?.setEnabled(false) } }
     }
 
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
@@ -64,6 +68,7 @@ final class DockController {
             model.style.isAlwaysVisible = true
             model.addMusic()
             for case .app(let app) in model.items.suffix(8).prefix(3) { model.group(app, into: model.groups.first?.id) }
+            model.addProfile()
         }
         start()
         if arguments.contains("--debug-dock-settings") { showSettings() }
@@ -77,6 +82,7 @@ final class DockController {
             settings.close()
             shutdown()
         }
+        onToggle?()
     }
 
     func showSettings() {
@@ -85,7 +91,8 @@ final class DockController {
         update()
     }
 
-    var isShowingSettings: Bool { settings.isShown }
+    /// Свой Dock уже включали: ряд у него заведён.
+    var hasBeenUsed: Bool { model.hasItems }
 
     private func start() {
         guard !isRunning else { return }
@@ -199,7 +206,8 @@ final class DockController {
     private var currentScreen: NSScreen? { screen.flatMap { NSScreen.screens.contains($0) ? $0 : nil } ?? NSScreen.screens.first }
 
     private func frame(on screen: NSScreen) -> NSRect {
-        let row = DockSizing.measure(model.tiles, spacing: model.style.spacing)
+        var row = DockSizing.measure(model.tiles, spacing: model.style.spacing)
+        if model.book.profiles.count > 1 { row = (row.units + 1, row.fixed + model.style.spacing) }
         let size = DockSizing.iconSize(preferred: model.style.iconSize, units: row.units, fixed: row.fixed, available: screen.frame.width - 16)
         metrics.iconSize = size
         let width = (row.units * size + row.fixed).rounded(.up)

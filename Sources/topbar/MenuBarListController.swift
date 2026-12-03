@@ -98,6 +98,7 @@ final class MenuBarListController {
         } else {
             height += MenuBarListView.listHeight(content: model.contentHeight)
         }
+        if let dock = model.dock { height += DockSwitchView.height(isOwn: dock.isEnabled) }
         if model.message != nil { height += 44 }
         if model.updateVersion != nil { height += 52 }       // кнопка «Обновить до …»
         if model.hidingTitle != nil { height += 52 }       // крупная кнопка «Спрятать / Показать значки»

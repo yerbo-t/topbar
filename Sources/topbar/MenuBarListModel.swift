@@ -21,6 +21,14 @@ final class MenuBarListModel: ObservableObject {
     /// Показать меню приложения (кнопка «Меню» в подвале).
     var onShowMenu: (() -> Void)?
     var onClose: (() -> Void)?
+    /// Переключатель «системный ↔ свой Dock» и выбор профиля в панели.
+    var dock: DockController?
+    var onSwitchDock: ((Bool) -> Void)?
+
+    func dockChanged() {
+        objectWillChange.send()
+        onResize?()
+    }
     private var refreshedAt = Date.distantPast
     /// Есть новая версия приложения (nil — нет) и что сделать по кнопке «Обновить».
     @Published var updateVersion: String?

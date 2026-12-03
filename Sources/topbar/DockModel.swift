@@ -8,11 +8,21 @@ import UniformTypeIdentifiers
 @MainActor
 final class DockModel: ObservableObject {
     static let tileType = UTType(exportedAs: "dev.topbar.dock-tile")
+    private static let profilesKey = "dockProfiles"
+    /// До профилей ряд и вид хранились отдельно: из них делается первый профиль.
     private static let itemsKey = "dockItems"
     private static let styleKey = "dockStyle"
 
-    @Published var items: [DockItem] = [] { didSet { save(items, Self.itemsKey); rebuild() } }
-    @Published var style = DockStyle() { didSet { save(style, Self.styleKey); onChange?() } }
+    @Published var book = DockProfiles() {
+        didSet {
+            save(book, Self.profilesKey)
+            openGroupId = nil
+            rebuild()
+            onChange?()
+        }
+    }
+    var items: [DockItem] { get { book.active.items } set { book.active.items = newValue } }
+    var style: DockStyle { get { book.active.style } set { book.active.style = newValue } }
     @Published private(set) var tiles: [DockTile] = []
     /// Счётчики на значках по пути приложения.
     @Published private(set) var badges: [String: String] = [:]
@@ -23,6 +33,7 @@ final class DockModel: ObservableObject {
     /// Ряд или вид изменились: панели пора пересчитать размер.
     var onChange: (() -> Void)?
     var onShowSettings: (() -> Void)?
+    var onUseSystemDock: (() -> Void)?
     /// Плеер тот же, что на острове.
     let island: IslandViewModel
     /// Пробный показ ничего не сохраняет.
@@ -33,8 +44,8 @@ final class DockModel: ObservableObject {
     init(island: IslandViewModel, isPreview: Bool = false) {
         self.island = island
         self.isPreview = isPreview
-        items = load([DockItem].self, Self.itemsKey) ?? []
-        style = load(DockStyle.self, Self.styleKey) ?? DockStyle()
+        book = load(DockProfiles.self, Self.profilesKey)
+            ?? DockProfiles(items: load([DockItem].self, Self.itemsKey) ?? [], style: load(DockStyle.self, Self.styleKey) ?? DockStyle())
     }
 
     var hasItems: Bool { !items.isEmpty }
@@ -95,6 +106,13 @@ final class DockModel: ObservableObject {
         }
         if found != badges { badges = found }
     }
+
+    // MARK: профили
+
+    func selectProfile(_ id: String) { book.select(id) }
+    func addProfile() { book.add(id: UUID().uuidString, name: "Новый профиль") }
+    func removeProfile(_ id: String) { book.remove(id) }
+    func renameProfile(_ id: String, to name: String) { book.rename(id, to: name) }
 
     // MARK: действия
 

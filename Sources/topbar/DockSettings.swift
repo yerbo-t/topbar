@@ -44,6 +44,16 @@ struct DockSettingsView: View {
 
     var body: some View {
         Form {
+            Section("Профиль") {
+                Picker("Профиль", selection: Binding(get: { model.book.activeId }, set: { model.selectProfile($0) })) {
+                    ForEach(model.book.profiles) { Text($0.name).tag($0.id) }
+                }
+                TextField("Название", text: Binding(get: { model.book.active.name }, set: { model.renameProfile(model.book.activeId, to: $0) }))
+                HStack {
+                    Button("Новый из этого") { model.addProfile() }
+                    Button("Удалить профиль", role: .destructive) { confirmRemoval() }.disabled(model.book.profiles.count < 2)
+                }
+            }
             Section("Вид") {
                 slider("Размер значков", \.iconSize, DockStyle.iconSizes)
                 slider("Промежуток", \.spacing, DockStyle.spacings)
@@ -114,6 +124,16 @@ struct DockSettingsView: View {
     private func step(_ id: String, by offset: Int) {
         guard let index = model.items.firstIndex(where: { $0.id == id }), model.items.indices.contains(index + offset) else { return }
         model.move(id, onto: model.items[index + offset].id)
+    }
+
+    private func confirmRemoval() {
+        let profile = model.book.active
+        let alert = NSAlert()
+        alert.messageText = "Удалить профиль «\(profile.name)»?"
+        alert.informativeText = "Его ряд и вид пропадут. Приложения на Mac останутся на месте."
+        alert.addButton(withTitle: "Удалить")
+        alert.addButton(withTitle: "Отмена")
+        if alert.runModal() == .alertFirstButtonReturn { model.removeProfile(profile.id) }
     }
 
     private func pickApp() {
