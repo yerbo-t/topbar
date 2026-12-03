@@ -159,8 +159,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         alert.messageText = "Левее знака topbar нет значков"
         alert.informativeText = "Прячется всё, что стоит левее знака topbar, а сейчас там пусто. Зажмите ⌘ и перетащите знак topbar правее значков, которые хотите прятать."
         alert.addButton(withTitle: "Понятно")
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        Dialog.show(alert)
     }
 
     private func showSafetyAlert() {
@@ -168,8 +167,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         alert.messageText = "Значки возвращены на место"
         alert.informativeText = "Знак topbar оказался там, где система не может его показать, и спрятался бы вместе с остальными. Освободите место в строке меню (закройте лишние значки) или перетащите знак topbar с зажатым ⌘ правее."
         alert.addButton(withTitle: "Понятно")
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        Dialog.show(alert)
     }
 
     private func showDividerAlert() {
@@ -177,8 +175,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         alert.messageText = "Черта стоит правее знака topbar"
         alert.informativeText = "Прячется всё левее черты, вместе с ней спрятался бы и знак. Зажмите ⌘ и перетащите черту «|» левее знака."
         alert.addButton(withTitle: "Понятно")
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        Dialog.show(alert)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -285,8 +282,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             alert.informativeText = "Системный Dock спрячется (если стоял внизу — уйдёт на левый край), вместо него topbar покажет свой — он выезжает, когда мышь у нижнего края. Выключение или выход из topbar вернут всё как было."
             alert.addButton(withTitle: "Включить")
             alert.addButton(withTitle: "Отмена")
-            NSApp.activate(ignoringOtherApps: true)
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            return Dialog.show(alert) { if $0 == .alertFirstButtonReturn { dock.setEnabled(true) } }
         }
         dock.setEnabled(own)
     }
@@ -300,7 +296,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             let alert = NSAlert()
             alert.messageText = "Не удалось изменить автозапуск"
             alert.informativeText = "\(error.localizedDescription)\nПриложение должно лежать в «Программах» или «Программах» пользователя."
-            alert.runModal()
+            Dialog.show(alert)
         }
     }
 }
@@ -336,13 +332,14 @@ final class HooksController {
         if HookInstaller.willReformat(old) {
             text = "ВНИМАНИЕ: файл будет переформатирован — ключи отсортируются, отступы станут единообразными.\n\n" + text
         }
-        guard confirm(title: "Вписать хуки в \(settingsPath)?", details: text, button: "Вписать хуки") else { return }
-        do {
-            try copyBridge(from: bridge)
-            try FileManager.default.createDirectory(atPath: (settingsPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-            try SettingsFile.write(new, to: settingsPath)
-        } catch {
-            alert("Не удалось записать хуки", error.localizedDescription)
+        confirm(title: "Вписать хуки в \(settingsPath)?", details: text, button: "Вписать хуки") { [self] in
+            do {
+                try copyBridge(from: bridge)
+                try FileManager.default.createDirectory(atPath: (settingsPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                try SettingsFile.write(new, to: settingsPath)
+            } catch {
+                alert("Не удалось записать хуки", error.localizedDescription)
+            }
         }
     }
 
@@ -354,8 +351,9 @@ final class HooksController {
             let new = try HookInstaller.remove(from: old)
             var text = HookInstaller.diff(old: old, new: new)
             if HookInstaller.willReformat(old) { text = "ВНИМАНИЕ: файл будет переформатирован.\n\n" + text }
-            guard confirm(title: "Убрать хуки topbar из \(settingsPath)?", details: text, button: "Убрать хуки") else { return }
-            try SettingsFile.write(new, to: settingsPath)
+            confirm(title: "Убрать хуки topbar из \(settingsPath)?", details: text, button: "Убрать хуки") { [self] in
+                do { try SettingsFile.write(new, to: settingsPath) } catch { alert("Не удалось убрать хуки", error.localizedDescription) }
+            }
         } catch {
             alert("Не удалось убрать хуки", error.localizedDescription)
         }
@@ -380,14 +378,23 @@ final class HooksController {
             var text = HookInstaller.diff(old: old, new: new)
             if HookInstaller.willReformat(old) { text = "ВНИМАНИЕ: файл будет переформатирован.\n\n" + text }
             let title = on ? "Показывать лимиты Claude на острове?" : "Убрать лимиты Claude с острова?"
-            guard confirm(title: title, details: text, button: on ? "Подключить" : "Отключить") else { return }
-            if on { try copyBridge(from: bridge, to: Paths.statusLineBridgePath) }
-            try FileManager.default.createDirectory(atPath: (settingsPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-            try SettingsFile.write(new, to: settingsPath)
-            if !on { try? FileManager.default.removeItem(atPath: Paths.usagePath) }
+            confirm(title: title, details: text, button: on ? "Подключить" : "Отключить") { [self] in
+                do {
+                    if on { try copyBridge(from: bridge, to: Paths.statusLineBridgePath) }
+                    try FileManager.default.createDirectory(atPath: (settingsPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                    try SettingsFile.write(new, to: settingsPath)
+                    if !on { try? FileManager.default.removeItem(atPath: Paths.usagePath) }
+                } catch {
+                    usageFailed(error)
+                }
+            }
         } catch {
-            alert("Не удалось изменить настройки Claude Code", "\(error.localizedDescription) Ничего не изменено.")
+            usageFailed(error)
         }
+    }
+
+    private func usageFailed(_ error: Error) {
+        alert("Не удалось изменить настройки Claude Code", "\(error.localizedDescription) Ничего не изменено.")
     }
 
     private func copyBridge(from source: URL, to target: String = Paths.bridgeInstallPath) throws {
@@ -399,7 +406,7 @@ final class HooksController {
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target)
     }
 
-    private func confirm(title: String, details: String, button: String) -> Bool {
+    private func confirm(title: String, details: String, button: String, then: @escaping @MainActor () -> Void) {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = "Изменения в файле (+ добавится, − уберётся):"
@@ -413,15 +420,13 @@ final class HooksController {
         alert.accessoryView = scroll
         alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Отмена")
-        NSApp.activate(ignoringOtherApps: true)
-        return alert.runModal() == .alertFirstButtonReturn
+        Dialog.show(alert) { if $0 == .alertFirstButtonReturn { then() } }
     }
 
     private func alert(_ title: String, _ text: String) {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = text
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        Dialog.show(alert)
     }
 }

@@ -83,6 +83,7 @@ final class SetupGuideController {
             win.titlebarAppearsTransparent = true
             win.isMovableByWindowBackground = true
             win.isReleasedWhenClosed = false
+            win.identifier = Dialog.hostId
             win.appearance = NSAppearance(named: .darkAqua)
             win.backgroundColor = NSColor(red: 0.043, green: 0.043, blue: 0.055, alpha: 1)
             win.contentView = host

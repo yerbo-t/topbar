@@ -94,6 +94,7 @@ final class AppWindowController: NSObject, NSWindowDelegate {
             win.titleVisibility = .hidden
             win.isMovableByWindowBackground = true
             win.isReleasedWhenClosed = false
+            win.identifier = Dialog.hostId
             win.appearance = NSAppearance(named: .darkAqua)
             win.contentView = NSHostingView(rootView: AppWindowView(model: model))
             win.delegate = self
@@ -120,6 +121,11 @@ final class AppWindowController: NSObject, NSWindowDelegate {
                 }
             }
         }
+    }
+
+    /// Ответ на лист меняет то, что окно показывает: перечитываем после того, как ответ обработан.
+    func windowDidEndSheet(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in self?.model.changed() }
     }
 
     func windowWillClose(_ notification: Notification) {

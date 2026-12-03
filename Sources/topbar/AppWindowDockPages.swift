@@ -243,24 +243,24 @@ struct DockPages: View {
 
     // MARK: окна выбора
 
-    private func confirm(_ title: String, _ text: String, _ button: String) -> Bool {
+    private func confirm(_ title: String, _ text: String, _ button: String, then: @escaping @MainActor () -> Void) {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = text
         alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Отмена")
-        return alert.runModal() == .alertFirstButtonReturn
+        Dialog.show(alert) { if $0 == .alertFirstButtonReturn { then() } }
     }
 
     private func confirmRemoval() {
         let profile = model.book.active
-        if confirm("Удалить профиль «\(profile.name)»?", "Его ряд и вид пропадут. Приложения на Mac останутся на месте.", "Удалить") {
+        confirm("Удалить профиль «\(profile.name)»?", "Его ряд и вид пропадут. Приложения на Mac останутся на месте.", "Удалить") {
             model.removeProfile(profile.id)
         }
     }
 
     private func confirmImport() {
-        if confirm("Заменить ряд этого профиля?", "Он станет таким же, как в системном Dock: группы, разделители и виджеты пропадут.", "Заменить") {
+        confirm("Заменить ряд этого профиля?", "Он станет таким же, как в системном Dock: группы, разделители и виджеты пропадут.", "Заменить") {
             model.importFromSystemDock(SystemDock.preferences())
         }
     }
@@ -270,13 +270,13 @@ struct DockPages: View {
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.allowedContentTypes = [.application]
         panel.allowsMultipleSelection = true
-        if panel.runModal() == .OK { for url in panel.urls { model.addApp(at: url) } }
+        Dialog.pick(panel) { urls in for url in urls { model.addApp(at: url) } }
     }
 
     private func pickFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        if panel.runModal() == .OK, let url = panel.url { model.addFolder(path: url.path) }
+        Dialog.pick(panel) { urls in if let url = urls.first { model.addFolder(path: url.path) } }
     }
 }
