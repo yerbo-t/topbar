@@ -50,6 +50,8 @@ final class MenuController: NSObject, NSMenuDelegate {
     /// Окно программы.
     private var window: AppWindowController?
     var hooksStatus: String { hooks.statusText() }
+    var isUsageOn: Bool { hooks.isUsageOn }
+    func setUsage(_ on: Bool) { hooks.setUsage(on) }
 
     func showWindow(_ section: AppSection?) {
         list.hide()
@@ -359,8 +361,36 @@ final class HooksController {
         }
     }
 
-    private func copyBridge(from source: URL) throws {
-        let target = Paths.bridgeInstallPath
+    var isUsageOn: Bool { StatusLineInstaller.isInstalled(in: SettingsFile.read(settingsPath)) }
+
+    /// Лимиты на острове: мост встаёт перед строкой статуса Claude Code, прежняя команда остаётся и получает тот же вход.
+    func setUsage(_ on: Bool) {
+        guard let bridge = bundledBridge, FileManager.default.isExecutableFile(atPath: bridge.path) else {
+            return alert("Не найден мост хука", "Файл topbar-hook должен лежать рядом с приложением.")
+        }
+        let old = SettingsFile.read(settingsPath)
+        do {
+            let new: Data
+            if on {
+                new = try StatusLineInstaller.install(into: old, bridgePath: Paths.statusLineBridgePath)
+            } else {
+                guard let old else { return }
+                new = try StatusLineInstaller.remove(from: old)
+            }
+            var text = HookInstaller.diff(old: old, new: new)
+            if HookInstaller.willReformat(old) { text = "ВНИМАНИЕ: файл будет переформатирован.\n\n" + text }
+            let title = on ? "Показывать лимиты Claude на острове?" : "Убрать лимиты Claude с острова?"
+            guard confirm(title: title, details: text, button: on ? "Подключить" : "Отключить") else { return }
+            if on { try copyBridge(from: bridge, to: Paths.statusLineBridgePath) }
+            try FileManager.default.createDirectory(atPath: (settingsPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try SettingsFile.write(new, to: settingsPath)
+            if !on { try? FileManager.default.removeItem(atPath: Paths.usagePath) }
+        } catch {
+            alert("Не удалось изменить настройки Claude Code", "\(error.localizedDescription) Ничего не изменено.")
+        }
+    }
+
+    private func copyBridge(from source: URL, to target: String = Paths.bridgeInstallPath) throws {
         let fm = FileManager.default
         try fm.createDirectory(atPath: (target as NSString).deletingLastPathComponent,
                                withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

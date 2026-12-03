@@ -85,6 +85,12 @@ struct ClaudePage: View {
                     Button("Удалить хуки…") { window.perform { window.menu.removeHooks() } }
                 }
             }
+            Section("Лимиты Claude") {
+                Toggle("Показывать на раскрытом острове расход за 5 часов и за неделю",
+                       isOn: Binding(get: { window.menu.isUsageOn }, set: { on in window.perform { window.menu.setUsage(on) } }))
+                Text("Цифры Claude Code отдаёт своей строке статуса: topbar берёт копию, ваша строка статуса остаётся как была. Появляются после первого ответа в сессии в терминале; только у подписки.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Переход к вкладке терминала") {
                 ForEach(TerminalScripting.drivers.sorted { $0.value.name < $1.value.name }, id: \.key) { id, driver in
                     LabeledContent(driver.name, value: AutomationAccess.shared.isGranted(id) ? "точная вкладка" : "по приложению")

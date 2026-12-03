@@ -49,4 +49,20 @@ final class ClaudeUsageTests: XCTestCase {
         XCTAssertEqual(ClaudeUsage.Window(used: 99.6, resetsAt: 0).percentText, "99%")
         XCTAssertEqual(ClaudeUsage.Window(used: 0.4, resetsAt: 0).percentText, "0%")
     }
+
+    func testLevelGrowsAsTheLimitRunsOut() {
+        func level(_ used: Double) -> ClaudeUsage.Level { ClaudeUsage.Window(used: used, resetsAt: 0).level }
+        XCTAssertEqual([level(79.9), level(80), level(95)], [.normal, .high, .critical])
+    }
+
+    func testResetTodayShowsTimeAndLaterShowsWeekdayToo() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let locale = Locale(identifier: "ru_RU")
+        // 1970-01-01 был четвергом: 10:00 и суббота 09:00.
+        let today = ClaudeUsage.Window(used: 0, resetsAt: 36_000).resetText(now: 0, calendar: calendar, locale: locale)
+        let later = ClaudeUsage.Window(used: 0, resetsAt: 2 * 86_400 + 32_400).resetText(now: 0, calendar: calendar, locale: locale)
+        XCTAssertEqual(today, "до 10:00")
+        XCTAssertEqual(later, "до сб 09:00")
+    }
 }

@@ -13,7 +13,22 @@ public struct ClaudeUsage: Codable, Equatable, Sendable {
         }
         /// Вниз: «100%» только когда лимит действительно кончился.
         public var percentText: String { "\(Int(used))%" }
+        public var level: Level { used >= 95 ? .critical : used >= 80 ? .high : .normal }
+
+        /// «до 14:20», а если не сегодня — «до сб 09:00».
+        public func resetText(now: Double, calendar: Calendar = .current, locale: Locale = Locale(identifier: "ru_RU")) -> String {
+            let reset = Date(timeIntervalSince1970: resetsAt)
+            let format = DateFormatter()
+            format.calendar = calendar
+            format.timeZone = calendar.timeZone
+            format.locale = locale
+            format.dateFormat = calendar.isDate(reset, inSameDayAs: Date(timeIntervalSince1970: now)) ? "HH:mm" : "EE HH:mm"
+            // Система пишет день недели с заглавной, а он тут в середине фразы.
+            return "до " + format.string(from: reset).lowercased(with: locale)
+        }
     }
+
+    public enum Level: Equatable, Sendable { case normal, high, critical }
 
     public var fiveHour: Window?
     public var sevenDay: Window?
