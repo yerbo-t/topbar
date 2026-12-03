@@ -21,12 +21,16 @@ struct DockView: View {
         .padding(.top, 8)
         .padding(.bottom, 6)
         .background {
-            let shape = RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
-            let rgb = DockStyle.rgb(style.tint) ?? (0.11, 0.11, 0.12)
-            ZStack {
-                shape.fill(.ultraThinMaterial)
-                shape.fill(Color(red: rgb.red, green: rgb.green, blue: rgb.blue).opacity(style.opacity))
-                shape.strokeBorder(.white.opacity(0.16), lineWidth: 1)
+            if style.isGlass {
+                DockGlass(cornerRadius: style.cornerRadius)
+            } else {
+                let shape = RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
+                let rgb = DockStyle.rgb(style.tint) ?? (0.11, 0.11, 0.12)
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(Color(red: rgb.red, green: rgb.green, blue: rgb.blue).opacity(style.opacity))
+                    shape.strokeBorder(.white.opacity(0.16), lineWidth: 1)
+                }
             }
         }
         .contextMenu { DockCommonMenu(model: model) }
@@ -61,6 +65,14 @@ struct DockTileView: View {
         case .item(.music):
             DockMusicView(model: model, island: model.island, size: size)
                 .contextMenu { Button("Убрать музыку из Dock") { model.remove(tile.id) } }
+                .modifier(Reorder(model: model, id: tile.id, files: nil))
+        case .item(.date):
+            DockDateView(size: size)
+                .contextMenu { Button("Убрать дату из Dock") { model.remove(tile.id) } }
+                .modifier(Reorder(model: model, id: tile.id, files: nil))
+        case .item(.timer):
+            DockTimerView(model: model, size: size)
+                .contextMenu { Button("Убрать таймер из Dock") { model.remove(tile.id) } }
                 .modifier(Reorder(model: model, id: tile.id, files: nil))
         case .item(.app(let app)):
             iconButton(app.name, image: model.icon(path: app.path), badge: model.badges[app.path]) { model.open(app) }
@@ -249,7 +261,7 @@ struct DockGroupView: View {
     @State private var hovering = false
 
     var body: some View {
-        Button { model.openGroupId = model.openGroupId == group.id ? nil : group.id } label: {
+        Button { model.openPopoverId = model.openPopoverId == group.id ? nil : group.id } label: {
             let mini = size * 0.38
             VStack(spacing: size * 0.04) {
                 ForEach(0..<2, id: \.self) { row in
@@ -271,7 +283,7 @@ struct DockGroupView: View {
         .buttonStyle(DockButtonStyle())
         .dockDecoration(name: group.name, isRunning: isRunning, hovering: $hovering)
         .accessibilityLabel("Группа «\(group.name)»")
-        .popover(isPresented: Binding(get: { model.openGroupId == group.id }, set: { if !$0, model.openGroupId == group.id { model.openGroupId = nil } }), arrowEdge: .top) {
+        .popover(isPresented: Binding(get: { model.openPopoverId == group.id }, set: { if !$0, model.openPopoverId == group.id { model.openPopoverId = nil } }), arrowEdge: .top) {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(84), spacing: 6), count: min(max(group.apps.count, 2), 4)), spacing: 10) {
                 ForEach(group.apps, id: \.bundleId) { app in
                     Button { model.open(app) } label: {

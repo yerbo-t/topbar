@@ -149,8 +149,9 @@ struct DockPages: View {
     private var row: some View {
         Form {
             Section("Виджеты и разделители") {
-                Toggle("Музыка: обложка, название и кнопки",
-                       isOn: Binding(get: { model.items.contains(.music) }, set: { $0 ? model.addMusic() : model.remove("music") }))
+                widgetToggle("Музыка: обложка, название и кнопки", .music)
+                widgetToggle("Дата: щелчок открывает Календарь", .date)
+                widgetToggle("Таймер", .timer)
                 HStack {
                     Button("Разделитель") { model.addSpacer() }
                     Button("Папка…") { pickFolder() }
@@ -164,6 +165,10 @@ struct DockPages: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func widgetToggle(_ title: String, _ widget: DockItem) -> some View {
+        Toggle(title, isOn: Binding(get: { model.items.contains(widget) }, set: { model.setWidget(widget, $0) }))
     }
 
     private func itemRow(_ item: DockItem) -> some View {
@@ -181,6 +186,12 @@ struct DockPages: View {
             case .music:
                 Image(systemName: "music.note")
                 Text("Музыка")
+            case .date:
+                Image(systemName: "calendar")
+                Text("Дата")
+            case .timer:
+                Image(systemName: "timer")
+                Text("Таймер")
             case .group(let group):
                 Image(systemName: "square.grid.2x2")
                 Text("\(group.name) · \(group.apps.count)")
@@ -205,8 +216,11 @@ struct DockPages: View {
             slider("Размер значков", \.iconSize, DockStyle.iconSizes)
             slider("Промежуток", \.spacing, DockStyle.spacings)
             slider("Скругление", \.cornerRadius, DockStyle.cornerRadii)
-            slider("Плотность подложки", \.opacity, DockStyle.opacities)
-            ColorPicker("Цвет подложки", selection: tint, supportsOpacity: false)
+            Toggle("Стекло, как у системного Dock", isOn: Binding(get: { model.style.isGlass }, set: { model.style.isGlass = $0 }))
+            if !model.style.isGlass {
+                slider("Плотность подложки", \.opacity, DockStyle.opacities)
+                ColorPicker("Цвет подложки", selection: tint, supportsOpacity: false)
+            }
             Toggle("Виден всегда (лежит поверх окон)", isOn: Binding(get: { model.style.isAlwaysVisible }, set: { model.style.isAlwaysVisible = $0 }))
             Button("Вид по умолчанию") { model.style = DockStyle() }
         }
@@ -246,7 +260,7 @@ struct DockPages: View {
     }
 
     private func confirmImport() {
-        if confirm("Заменить ряд этого профиля?", "Он станет таким же, как в системном Dock: группы, разделители и музыка пропадут.", "Заменить") {
+        if confirm("Заменить ряд этого профиля?", "Он станет таким же, как в системном Dock: группы, разделители и виджеты пропадут.", "Заменить") {
             model.importFromSystemDock(SystemDock.preferences())
         }
     }

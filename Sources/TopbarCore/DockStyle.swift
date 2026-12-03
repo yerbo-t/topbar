@@ -13,6 +13,8 @@ public struct DockStyle: Codable, Equatable, Sendable {
     public var opacity: Double = 0.7
     /// Цвет подложки, «#rrggbb».
     public var tint = "#1c1c1e"
+    /// Стекло, как у системного Dock; выключенное — подложка своего цвета и плотности.
+    public var isGlass = true
     public var isAlwaysVisible = false
 
     public init() {}
@@ -30,6 +32,7 @@ public struct DockStyle: Codable, Equatable, Sendable {
         opacity = number(.opacity, defaults.opacity, Self.opacities)
         let color = (try? values.decode(String.self, forKey: .tint)) ?? defaults.tint
         tint = Self.rgb(color) == nil ? defaults.tint : color
+        isGlass = (try? values.decode(Bool.self, forKey: .isGlass)) ?? defaults.isGlass
         isAlwaysVisible = (try? values.decode(Bool.self, forKey: .isAlwaysVisible)) ?? defaults.isAlwaysVisible
     }
 

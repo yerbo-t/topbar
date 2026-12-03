@@ -22,6 +22,8 @@ public enum DockItem: Codable, Equatable, Sendable, Identifiable {
     case spacer(id: String)
     case group(DockGroup)
     case music
+    case date
+    case timer
 
     public var id: String {
         switch self {
@@ -30,6 +32,8 @@ public enum DockItem: Codable, Equatable, Sendable, Identifiable {
         case .spacer(let id): "spacer:\(id)"
         case .group(let group): "group:\(group.id)"
         case .music: "music"
+        case .date: "date"
+        case .timer: "timer"
         }
     }
 }

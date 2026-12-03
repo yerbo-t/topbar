@@ -8,6 +8,8 @@ public enum DockSizing {
     public static let padding: Double = 10
     /// Музыка с обложкой, названием и кнопками шире значка во столько раз.
     public static let musicUnits: Double = 3.6
+    /// Таймер с цифрами — тоже.
+    public static let timerUnits: Double = 1.8
 
     public static func measure(_ tiles: [DockTile], spacing: Double) -> (units: Double, fixed: Double) {
         var units = 0.0
@@ -17,6 +19,7 @@ public enum DockSizing {
             case .separator: fixed += separatorWidth
             case .item(.spacer): units += 0.5
             case .item(.music): units += musicUnits
+            case .item(.timer): units += timerUnits
             default: units += 1
             }
         }

@@ -24,4 +24,15 @@ final class DockStyleTests: XCTestCase {
         XCTAssertEqual(rgb?.blue ?? 0, 128.0 / 255, accuracy: 0.0001)
         XCTAssertNil(DockStyle.rgb("#12"))
     }
+
+    func testStyleSavedBeforeGlassGetsGlass() throws {
+        let style = try JSONDecoder().decode(DockStyle.self, from: Data(#"{"iconSize":40}"#.utf8))
+        XCTAssertTrue(style.isGlass)
+    }
+
+    func testTurnedOffGlassStaysOff() throws {
+        var style = DockStyle()
+        style.isGlass = false
+        XCTAssertFalse(try JSONDecoder().decode(DockStyle.self, from: JSONEncoder().encode(style)).isGlass)
+    }
 }

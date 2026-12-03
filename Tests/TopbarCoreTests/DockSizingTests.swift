@@ -21,4 +21,9 @@ final class DockSizingTests: XCTestCase {
     func testNeverGoesBelowSmallest() {
         XCTAssertEqual(DockSizing.iconSize(preferred: 52, units: 100, fixed: 0, available: 800), DockSizing.smallest)
     }
+
+    func testDateTakesOneIconAndTimerIsWider() {
+        let tiles = [DockTile(.item(.date)), DockTile(.item(.timer))]
+        XCTAssertEqual(DockSizing.measure(tiles, spacing: 0).units, 1 + DockSizing.timerUnits)
+    }
 }

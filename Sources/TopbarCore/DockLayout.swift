@@ -40,7 +40,7 @@ public enum DockLayout {
                 pinned.formUnion(group.apps.map(\.bundleId))
                 tiles.append(DockTile(.item(item), isRunning: group.apps.contains { runningIds.contains($0.bundleId) }))
             case .folder: folders.append(DockTile(.item(item)))
-            case .spacer, .music: tiles.append(DockTile(.item(item)))
+            case .spacer, .music, .date, .timer: tiles.append(DockTile(.item(item)))
             }
         }
         let others = running.filter { !pinned.contains($0.bundleId) }

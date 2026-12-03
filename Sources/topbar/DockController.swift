@@ -69,7 +69,7 @@ final class DockController {
         model.importFromSystemDock(prefs)
         if arguments.contains("--debug-dock-shown") {
             model.style.isAlwaysVisible = true
-            model.addMusic()
+            for widget in [DockItem.music, .date, .timer] { model.setWidget(widget, true) }
             for case .app(let app) in model.items.suffix(8).prefix(3) { model.group(app, into: model.groups.first?.id) }
             model.addProfile()
         }
@@ -87,7 +87,7 @@ final class DockController {
     }
 
     func showSettings() {
-        model.openGroupId = nil
+        model.openPopoverId = nil
         onShowSettings?()
     }
 
@@ -194,7 +194,7 @@ final class DockController {
         area.size.height -= DockView.labelHeight
         let overDock = reveal.isShown && area.insetBy(dx: -4, dy: -4).contains(mouse)
         if atEdge, !reveal.isShown { screen = under }
-        let isHeld = isMenuOpen || model.openGroupId != nil
+        let isHeld = isMenuOpen || model.openPopoverId != nil
         if reveal.update(atEdge: atEdge, overDock: overDock, isHeld: isHeld, now: ProcessInfo.processInfo.systemUptime) {
             reveal.isShown ? show() : hide()
         } else if !reveal.isShown, panel.isVisible, !isHeld, !overDock {
@@ -245,7 +245,7 @@ final class DockController {
     }
 
     private func hide() {
-        model.openGroupId = nil
+        model.openPopoverId = nil
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.14
             panel.animator().alphaValue = 0

@@ -16,7 +16,7 @@ final class DockModel: ObservableObject {
     @Published var book = DockProfiles() {
         didSet {
             save(book, Self.profilesKey)
-            openGroupId = nil
+            openPopoverId = nil
             rebuild()
             onChange?()
         }
@@ -26,9 +26,12 @@ final class DockModel: ObservableObject {
     @Published private(set) var tiles: [DockTile] = []
     /// Счётчики на значках по пути приложения.
     @Published private(set) var badges: [String: String] = [:]
-    /// Раскрытая группа: пока открыта, Dock не прячется.
-    @Published var openGroupId: String?
+    /// Раскрытое окошко (группа или таймер): пока открыто, Dock не прячется.
+    @Published var openPopoverId: String?
     @Published private(set) var isTrashFull = false
+    /// Один на все профили: смена профиля отсчёт не прерывает.
+    @Published private(set) var timer = DockTimer()
+    private var ticker: Timer?
 
     /// Ряд или вид изменились: панели пора пересчитать размер.
     var onChange: (() -> Void)?
@@ -107,6 +110,41 @@ final class DockModel: ObservableObject {
         if found != badges { badges = found }
     }
 
+    // MARK: таймер
+
+    private var now: Double { Date().timeIntervalSince1970 }
+
+    func startTimer(minutes: Int) {
+        timer.start(seconds: Double(minutes * 60), now: now)
+        watchTimer()
+    }
+
+    func toggleTimerPause() {
+        if case .paused = timer.state { timer.resume(now: now) } else { timer.pause(now: now) }
+        watchTimer()
+    }
+
+    func resetTimer() {
+        timer.reset()
+        watchTimer()
+    }
+
+    /// Пока идёт отсчёт, раз в секунду проверяем, не вышло ли время: Dock в это время может быть спрятан.
+    private func watchTimer() {
+        ticker?.invalidate()
+        ticker = nil
+        guard case .running = timer.state else { return }
+        let next = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.timer.tick(now: self.now) else { return }
+                NSSound(named: "Glass")?.play()
+                self.watchTimer()
+            }
+        }
+        RunLoop.main.add(next, forMode: .common)
+        ticker = next
+    }
+
     // MARK: профили
 
     func selectProfile(_ id: String) { book.select(id) }
@@ -120,7 +158,7 @@ final class DockModel: ObservableObject {
 
     /// Открывает через службы запуска: так разворачивается и свёрнутое окно.
     func open(_ app: DockApp) {
-        openGroupId = nil
+        openPopoverId = nil
         NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: app.path), configuration: NSWorkspace.OpenConfiguration())
     }
 
@@ -139,7 +177,10 @@ final class DockModel: ObservableObject {
 
     func isPinned(_ app: DockApp) -> Bool { items.contains { $0.id == "app:\(app.bundleId)" } }
     func pin(_ app: DockApp) { items = DockLayout.pinning(app, in: items) }
-    func remove(_ id: String) { items = DockLayout.removing(id, from: items) }
+    func remove(_ id: String) {
+        if id == DockItem.timer.id { resetTimer() }
+        items = DockLayout.removing(id, from: items)
+    }
     /// Стоит в ряду сам или внутри группы.
     func isInRow(_ app: DockApp) -> Bool { DockLayout.taking(app.bundleId, from: items) != items }
     func unpin(_ app: DockApp) { items = DockLayout.taking(app.bundleId, from: items) }
@@ -152,9 +193,12 @@ final class DockModel: ObservableObject {
     func move(_ id: String, onto target: String) { items = DockLayout.moving(id, onto: target, in: items) }
     func group(_ app: DockApp, into groupId: String?) { items = DockLayout.grouping(app, into: groupId, newId: UUID().uuidString, in: items) }
     func removeFromGroup(_ app: DockApp) { items = DockLayout.pinning(app, in: DockLayout.taking(app.bundleId, from: items)) }
-    func ungroup(_ id: String) { openGroupId = nil; items = DockLayout.ungrouping(id, in: items) }
+    func ungroup(_ id: String) { openPopoverId = nil; items = DockLayout.ungrouping(id, in: items) }
     func addSpacer() { items = DockLayout.adding(.spacer(id: UUID().uuidString), to: items) }
-    func addMusic() { if !items.contains(.music) { items = DockLayout.adding(.music, to: items) } }
+    /// Музыка, дата и таймер стоят в ряду по одному.
+    func setWidget(_ widget: DockItem, _ isOn: Bool) {
+        if !isOn { remove(widget.id) } else if !items.contains(widget) { items = DockLayout.adding(widget, to: items) }
+    }
     func addFolder(path: String) { if !items.contains(.folder(path: path)) { items.append(.folder(path: path)) } }
     func addApp(at url: URL) {
         guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return }
