@@ -5,7 +5,8 @@ import TopbarCore
 ///
 /// Значки лежат в строке справа налево. У приложения два значка: видимый знак topbar (его создаёт `MenuController`) и
 /// «выталкиватель» впритык слева от него — всегда в строке, тонкой чертой-разделителем. В свёрнутом виде выталкиватель
-/// становится очень длинным; система не может его разместить и убирает вместе со всем, что левее. Значит, прячется всё левее
+/// становится очень длинным; система не может его разместить и убирает вместе со всем, что левее (с macOS 27 — в своё «,
+/// длина тогда ограничена, см. `PusherPlacement.hiddenLength`). Значит, прячется всё левее
 /// знака topbar. Знак остаётся на виду. Чтобы часть значков осталась на экране, владелец один раз переносит знак левее них
 /// (⌘ + перетаскивание); выталкиватель сам встаёт рядом. Ничего не нужно узнавать про чужие значки, поэтому не нужны и разрешения.
 ///
@@ -16,8 +17,13 @@ import TopbarCore
 final class MenuBarHider {
     enum Toggle { case changed, nothingToHide }
 
-    /// Длина выталкивателя в свёрнутом виде. Система сама обрезает её (на этом Mac — до ~5000), но и этого хватает.
-    static let hiddenLength: CGFloat = 10000
+    /// Длина выталкивателя в свёрнутом виде: зависит от версии macOS и ширины экранов.
+    private static var hiddenLength: CGFloat {
+        CGFloat(PusherPlacement.hiddenLength(osMajor: osMajor, screenWidths: NSScreen.screens.map { Double($0.frame.width) }))
+    }
+    private static let osMajor = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+    /// С macOS 27 всю строку меню рисует одно окно: сколько значков левее знака, узнать нечем.
+    private static let canSeeItems = osMajor < 27
     /// Размер черты-разделителя; окно значка шире на 16 пунктов отступов.
     private static let dividerSize = NSSize(width: 3, height: 14)
     /// Опрос положения выталкивателя при сворачивании: шаг, предел попыток (≈2,7 с) и как часто подталкивать длиной (≈0,15 с).
@@ -56,6 +62,7 @@ final class MenuBarHider {
     private var settleAttempts = 0
     private var rebuildTimes: [Date] = []
     private var moveObserver: NSObjectProtocol?
+    private var screenObserver: NSObjectProtocol?
     private(set) var isEnabled = false
     private(set) var isCollapsed = false
 
@@ -74,6 +81,10 @@ final class MenuBarHider {
         moveObserver = NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: control.button?.window, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.controlMoved() }
         }
+        // С macOS 27 длина зависит от ширины экранов: подключили или сменили экран — пересчитать.
+        screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.isCollapsed == true { self?.applyLength() } }
+        }
         startWatchdog()
         onStateChange?()
         // Если в прошлый раз значки были спрятаны — прячем и сейчас, когда система разложила значки. Строка меню может быть
@@ -83,7 +94,7 @@ final class MenuBarHider {
         for delay in [0.8, 10.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self, self.isEnabled, !self.isCollapsed, UserDefaults.standard.bool(forKey: Self.collapsedKey),
-                      (self.itemsToHide() ?? 0) > 0 else { return }
+                      !Self.canSeeItems || (self.itemsToHide() ?? 0) > 0 else { return }
                 self.collapse()
             }
         }
@@ -94,6 +105,7 @@ final class MenuBarHider {
         watchdog = nil
         resync?.cancel()
         if let token = moveObserver { NotificationCenter.default.removeObserver(token); moveObserver = nil }
+        if let token = screenObserver { NotificationCenter.default.removeObserver(token); screenObserver = nil }
         if let item = pusher { NSStatusBar.system.removeStatusItem(item); pusher = nil }
         isEnabled = false
         isCollapsed = false
@@ -388,10 +400,10 @@ final class MenuBarHider {
         pusher.length = isCollapsed ? Self.hiddenLength : NSStatusItem.variableLength
     }
 
-    /// Сколько значков лежит левее выталкивателя в видимой части строки; nil — строка меню не видна (полноэкранное окно).
-    /// Считается только в развёрнутом виде; сама черта выталкивателя не в счёт.
+    /// Сколько значков лежит левее выталкивателя в видимой части строки; nil — узнать нечем: строка меню не видна
+    /// (полноэкранное окно) или это macOS 27+. Считается только в развёрнутом виде; сама черта выталкивателя не в счёт.
     private func itemsToHide() -> Int? {
-        guard let window = control?.button?.window, let screen = window.screen ?? NSScreen.main else { return nil }
+        guard Self.canSeeItems, let window = control?.button?.window, let screen = window.screen ?? NSScreen.main else { return nil }
         let frames = MenuBarLayout.statusItemFrames(on: screen)
         guard !frames.isEmpty else { return nil }
         let notchRight = screen.auxiliaryTopRightArea?.minX ?? screen.frame.minX   // правый край выреза

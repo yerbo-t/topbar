@@ -18,6 +18,16 @@ public enum PusherPlacement {
         return strayIcons == 0 || strayIcons > repairedStrayCount
     }
 
+    /// Длина выталкивателя в свёрнутом виде. До macOS 27 — заведомо огромная: система убирает его вместе со всем, что левее.
+    /// С macOS 27 слишком широкий значок система не раскладывает вовсе и ничего не прячет: замером (27.2.1, экран 1512 пт)
+    /// принимается окно значка (длина + 16 пт отступов) не шире половины экрана. Тогда выталкиватель и всё левее него уходят
+    /// в системное «, а на Mac с вырезом такой длины заведомо хватает на всё место справа от выреза. Берётся самый узкий
+    /// экран: длина у значка одна на все.
+    public static func hiddenLength(osMajor: Int, screenWidths: [Double]) -> Double {
+        guard osMajor >= 27, let narrowest = screenWidths.min() else { return 10000 }
+        return (narrowest / 2).rounded(.down) - 40
+    }
+
     /// Окно «то же самое»: края совпадают с точностью до `tolerance` (так отсеиваются наши собственные окна).
     public static func sameHorizontalRange(_ a: CGRect, _ b: CGRect, tolerance: Double = 2) -> Bool {
         abs(a.minX - b.minX) <= tolerance && abs(a.maxX - b.maxX) <= tolerance

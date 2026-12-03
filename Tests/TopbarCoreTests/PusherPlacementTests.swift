@@ -54,4 +54,26 @@ final class PusherPlacementTests: XCTestCase {
     func testExpandedDividerWithAGapButNoIconsBetweenIsStillRepaired() {
         XCTAssertTrue(PusherPlacement.needsRepairWhenExpanded(gap: 30, strayIcons: 0, repairedStrayCount: 0))
     }
+
+    func testHiddenLengthBeforeMacOS27IsHugeSoTheSystemDropsEverything() {
+        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 26, screenWidths: [1512]), 10000)
+    }
+
+    func testHiddenLengthOnMacOS27StaysWithinHalfOfTheScreen() {
+        // замер на экране 1512: окно значка (длина + 16) шире половины экрана система не раскладывает и ничего не прячет
+        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 27, screenWidths: [1512]), 716)
+    }
+
+    func testHiddenLengthOnMacOS27StillOverflowsTheAreaRightOfTheNotch() {
+        // 663,5 пункта справа от выреза: короче этого значки только сдвинулись бы
+        XCTAssertGreaterThan(PusherPlacement.hiddenLength(osMajor: 27, screenWidths: [1512]), 664)
+    }
+
+    func testHiddenLengthOnMacOS27FollowsTheNarrowestScreen() {
+        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 27, screenWidths: [2560, 1512]), 716)
+    }
+
+    func testHiddenLengthOnMacOS27WithoutScreensIsHuge() {
+        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 27, screenWidths: []), 10000)
+    }
 }
