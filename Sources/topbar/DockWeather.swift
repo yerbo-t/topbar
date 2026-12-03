@@ -103,8 +103,9 @@ struct DockWeatherView: View {
                         .font(.system(size: max(isSmall ? 9 : 11, size * (weather.report == nil ? 0.22 : 0.32)), weight: .semibold)).monospacedDigit()
                 }
                 if !isSmall {
-                    Text(weather.city.map { weather.report == nil && weather.isFailing ? "нет связи" : $0.name } ?? "выбрать город")
-                        .font(.system(size: max(9, size * 0.19))).opacity(0.8)
+                    // «выбрать город» в две ширины значка не влезает: «Погода» над строкой уже есть.
+                    Text(weather.city.map { weather.report == nil && weather.isFailing ? "нет связи" : $0.name } ?? "выбрать")
+                        .font(.system(size: max(9, size * 0.19))).opacity(0.8).minimumScaleFactor(0.75)
                 }
             }
             .lineLimit(1).foregroundStyle(.white)
