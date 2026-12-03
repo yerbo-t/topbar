@@ -69,25 +69,27 @@ final class PusherPlacementTests: XCTestCase {
         XCTAssertFalse(PusherPlacement.isRightOfControl(pusherMinX: 856, controlMaxX: 894))
     }
 
+    private let notched = PusherPlacement.Screen(width: 1512, rightOfNotch: 663.5)
+
     func testHiddenLengthBeforeMacOS27IsHugeSoTheSystemDropsEverything() {
-        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 26, screenWidths: [1512]), 10000)
+        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 26, screens: [notched]), 10000)
     }
 
-    func testHiddenLengthOnMacOS27StaysWithinHalfOfTheScreen() {
-        // замер на экране 1512: окно значка (длина + 16) шире половины экрана система не раскладывает и ничего не прячет
-        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 27, screenWidths: [1512]), 716)
+    func testHiddenLengthOnMacOS27CoversTheAreaRightOfTheNotch() {
+        // шире свободного места — значки уходят в «; уже половины экрана (756) — система значок раскладывает
+        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 27, screens: [notched]), 663)
     }
 
-    func testHiddenLengthOnMacOS27StillOverflowsTheAreaRightOfTheNotch() {
-        // 663,5 пункта справа от выреза: короче этого значки только сдвинулись бы
-        XCTAssertGreaterThan(PusherPlacement.hiddenLength(osMajor: 27, screenWidths: [1512]), 664)
+    func testHiddenLengthOnMacOS27WithoutNotchStaysWithinHalfOfTheScreen() {
+        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 27, screens: [.init(width: 1920, rightOfNotch: nil)]), 920)
     }
 
-    func testHiddenLengthOnMacOS27FollowsTheNarrowestScreen() {
-        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 27, screenWidths: [2560, 1512]), 716)
+    func testHiddenLengthOnMacOS27SuitsTheMostDemandingScreen() {
+        // длина у значка одна на все экраны: слишком широкую не примет самый узкий
+        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 27, screens: [.init(width: 2560, rightOfNotch: nil), notched]), 663)
     }
 
     func testHiddenLengthOnMacOS27WithoutScreensIsHuge() {
-        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 27, screenWidths: []), 10000)
+        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 27, screens: []), 10000)
     }
 }

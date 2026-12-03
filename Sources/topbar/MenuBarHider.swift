@@ -22,7 +22,10 @@ final class MenuBarHider {
 
     /// Длина выталкивателя в свёрнутом виде: зависит от версии macOS и ширины экранов.
     private static var hiddenLength: CGFloat {
-        CGFloat(PusherPlacement.hiddenLength(osMajor: osMajor, screenWidths: NSScreen.screens.map { Double($0.frame.width) }))
+        let screens = NSScreen.screens.map {
+            PusherPlacement.Screen(width: Double($0.frame.width), rightOfNotch: $0.auxiliaryTopRightArea.map { Double($0.width) })
+        }
+        return CGFloat(PusherPlacement.hiddenLength(osMajor: osMajor, screens: screens))
     }
     private static let osMajor = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
     /// С macOS 27 значки левее знака не сосчитать и выталкиватель не переставить (`MenuBarLayout.hasItemWindows`).
@@ -73,6 +76,8 @@ final class MenuBarHider {
     var onStateChange: (() -> Void)?
     /// Сворачивание отменено: знак оказался там, где система не может его показать, и пропал бы вместе со всем остальным.
     var onSafetyRevert: (() -> Void)?
+    /// macOS 27: черта стоит правее знака, сворачивание спрятало бы и сам знак — не сворачиваем.
+    var onDividerMisplaced: (() -> Void)?
 
     func enable(control: NSStatusItem) {
         guard !isEnabled else { return }
@@ -133,7 +138,7 @@ final class MenuBarHider {
     /// (владелец перенёс знак, система переложила значки) — сначала ставим его на место.
     private func collapse() {
         guard Self.hasLegacyBar else {
-            if pusherIsRightOfControl() { onSafetyRevert?() } else { setCollapsed(true) }
+            if pusherIsRightOfControl() { onDividerMisplaced?() } else { setCollapsed(true) }
             return
         }
         if let gap = gapBetweenPusherAndControl(), abs(gap) <= 4 {

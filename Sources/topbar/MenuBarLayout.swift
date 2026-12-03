@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import TopbarCore
 
 /// Что сейчас лежит в строке меню встроенного экрана. Окна значков видны через список окон без особых разрешений;
 /// чей значок — не узнать (на macOS 26 все они принадлежат «Пункту управления»), да это и не нужно: важны только места.
@@ -41,6 +42,7 @@ enum MenuBarLayout {
     /// Свободное место справа от выреза до первого значка. Значки, лежащие в зоне выреза, не считаются: система их всё
     /// равно не показывает.
     static func freeSpaceRightOfNotch(on screen: NSScreen, notchWidth: CGFloat) -> FreeSpace {
+        guard hasItemWindows else { return freeSpaceFromMenuBarAgent(on: screen, notchWidth: notchWidth) }
         guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return .unknown }
         let frames = statusItemFrames(on: screen)
         guard !frames.isEmpty else { return .unknown }
@@ -51,6 +53,33 @@ enum MenuBarLayout {
             .filter { $0 >= notchRight - 1 }
         guard let first = starts.min() else { return .unlimited }
         return .points(max(0, first - notchRight))
+    }
+
+    /// macOS 27: всю строку рисует `MenuBarAgent`, рамки значков есть только в его дереве «Универсального доступа» (и тогда,
+    /// когда строка спрятана полноэкранным окном). Без доступа значков не разглядеть, а накрывать их нельзя: считаем, что
+    /// места справа нет, и всё уходит в левое ухо.
+    private static func freeSpaceFromMenuBarAgent(on screen: NSScreen, notchWidth: CGFloat) -> FreeSpace {
+        guard AXIsProcessTrusted() else { return .points(0) }
+        guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+              let agent = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.MenuBarAgent").first else { return .unknown }
+        let display = CGDisplayBounds(id)
+        let element = AXUIElementCreateApplication(agent.processIdentifier)
+        AXUIElementSetMessagingTimeout(element, 0.15)
+        guard let windows = axAttribute(element, kAXChildrenAttribute) as? [AXUIElement] else { return .unknown }
+        var items: [CGRect] = []
+        var overflow: CGRect?
+        for window in windows {
+            // Строка другого монитора лежит в других координатах.
+            guard let bounds = axFrame(window), abs(bounds.minX - display.minX) <= 1, abs(bounds.minY - display.minY) <= 1,
+                  let children = axAttribute(window, kAXChildrenAttribute) as? [AXUIElement] else { continue }
+            for child in children {
+                guard let frame = axFrame(child) else { continue }
+                if axAttribute(child, "AXIdentifier") as? String == "menu-bar-overflow-indicator" { overflow = frame } else { items.append(frame) }
+            }
+        }
+        let notchRight = Double(display.midX + notchWidth / 2)
+        guard let free = MenuBarSpace.freeRightOfNotch(items: items, overflowButton: overflow, notchRight: notchRight) else { return .unknown }
+        return .points(CGFloat(free))
     }
 
     /// Свободное место слева от выреза: от правого края последнего меню приложения, которому сейчас принадлежит строка меню

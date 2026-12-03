@@ -55,6 +55,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             self?.rememberShownItems()
         }
         hider.onSafetyRevert = { [weak self] in self?.showSafetyAlert() }
+        hider.onDividerMisplaced = { [weak self] in self?.showDividerAlert() }
         if Settings.hidesMenuBarIcons { hider.enable(control: statusItem); list.model.hider = hider }
         updateIcon()
         if CommandLine.arguments.contains("--debug-hider-selftest") { hider.selfTest() }
@@ -141,6 +142,15 @@ final class MenuController: NSObject, NSMenuDelegate {
         let alert = NSAlert()
         alert.messageText = "Значки возвращены на место"
         alert.informativeText = "Знак topbar оказался там, где система не может его показать, и спрятался бы вместе с остальными. Освободите место в строке меню (закройте лишние значки) или перетащите знак topbar с зажатым ⌘ правее."
+        alert.addButton(withTitle: "Понятно")
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
+
+    private func showDividerAlert() {
+        let alert = NSAlert()
+        alert.messageText = "Черта стоит правее знака topbar"
+        alert.informativeText = "Прячется всё левее черты, вместе с ней спрятался бы и знак. Зажмите ⌘ и перетащите черту «|» левее знака."
         alert.addButton(withTitle: "Понятно")
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
