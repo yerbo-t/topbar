@@ -190,9 +190,9 @@ final class MenuBarListModel: ObservableObject {
         let wasCollapsed = hider?.isCollapsed ?? false
         if entry.visibility == .pushedOff, wasCollapsed { hider?.setCollapsed(false) }
         let delay: TimeInterval = entry.visibility == .pushedOff ? 0.6 : 0
-        // Запомненный значок при развёрнутой строке не находится только потому, что строка спрятана: так и объясняем.
+        // С macOS 27 значок к этому моменту уже развёрнут: не нажался он не из-за края экрана, так и объясняем.
         let id = entry.id
-        let visibility = !MenuBarLayout.hasItemWindows && !wasCollapsed && entry.visibility == .pushedOff ? .visible : entry.visibility
+        let visibility = !MenuBarLayout.hasItemWindows && entry.visibility == .pushedOff ? .visible : entry.visibility
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             DispatchQueue.global(qos: .userInitiated).async {
                 let ok = MenuBarItemsProvider.press(id: id)

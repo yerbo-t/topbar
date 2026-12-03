@@ -84,6 +84,30 @@ enum MenuBarLayout {
         return nil
     }
 
+    /// macOS 27: нажать значок приложения его кнопкой в дереве `MenuBarAgent` — она есть и при спрятанной строке меню.
+    static func pressThroughMenuBarAgent(pid: pid_t, index: Int) -> Bool {
+        guard let agent = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.MenuBarAgent").first,
+              let windows = axAttribute(AXUIElementCreateApplication(agent.processIdentifier), kAXChildrenAttribute) as? [AXUIElement] else { return false }
+        for window in windows {
+            var buttons: [(element: AXUIElement, minX: CGFloat)] = []
+            for group in axAttribute(window, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+                for child in axAttribute(group, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+                    var owner: pid_t = 0
+                    guard AXUIElementGetPid(child, &owner) == .success, owner == pid,
+                          axAttribute(child, kAXRoleAttribute) as? String == kAXButtonRole, let frame = axFrame(group) else { continue }
+                    buttons.append((child, frame.minX))
+                }
+            }
+            guard !buttons.isEmpty else { continue }
+            let button = buttons.sorted { $0.minX < $1.minX }[min(index, buttons.count - 1)].element
+            AXUIElementSetMessagingTimeout(button, 0.5)
+            // Открытое меню держит ответ до таймаута: `cannotComplete` здесь значит, что значок нажат.
+            let result = AXUIElementPerformAction(button, kAXPressAction as CFString)
+            return result == .success || result == .cannotComplete
+        }
+        return false
+    }
+
     /// Без доступа значков не разглядеть, а накрывать их нельзя: считаем, что места справа нет, и всё уходит в левое ухо.
     private static func freeSpaceFromMenuBarAgent(on screen: NSScreen, notchWidth: CGFloat) -> FreeSpace {
         guard AXIsProcessTrusted() else { return .points(0) }
