@@ -190,7 +190,7 @@ final class DockController {
         let mouse = NSEvent.mouseLocation
         let under = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame.insetBy(dx: 0, dy: -1), false) }
         let atEdge = under.map { mouse.y <= $0.frame.minY + 2 } ?? false
-        var area = panel.frame
+        var area = panel.frame.insetBy(dx: DockView.sideRoom, dy: 0)
         area.size.height -= DockView.labelHeight
         let overDock = reveal.isShown && area.insetBy(dx: -4, dy: -4).contains(mouse)
         if atEdge, !reveal.isShown { screen = under }
@@ -217,7 +217,7 @@ final class DockController {
         if model.book.profiles.count > 1 { row = (row.units + 1, row.fixed + model.style.spacing) }
         let size = DockSizing.iconSize(preferred: model.style.iconSize, units: row.units, fixed: row.fixed, available: screen.frame.width - 16)
         metrics.iconSize = size
-        let width = (row.units * size + row.fixed).rounded(.up)
+        let width = (row.units * size + row.fixed).rounded(.up) + 2 * DockView.sideRoom
         let height = size + 14 + DockView.labelHeight + DockView.margin
         return NSRect(x: (screen.frame.midX - width / 2).rounded(), y: screen.frame.minY, width: width, height: height)
     }

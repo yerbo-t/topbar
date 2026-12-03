@@ -9,6 +9,8 @@ struct DockView: View {
     @ObservedObject var metrics: DockMetrics
     static let labelHeight: CGFloat = 30
     static let margin: CGFloat = 6
+    /// Прозрачные поля по бокам: без них подпись крайнего значка обрезалась краем панели.
+    static let sideRoom: CGFloat = 80
 
     var body: some View {
         let style = model.style
@@ -36,6 +38,7 @@ struct DockView: View {
         .contextMenu { DockCommonMenu(model: model) }
         .padding(.top, Self.labelHeight)
         .padding(.bottom, Self.margin)
+        .padding(.horizontal, Self.sideRoom)
         .fixedSize()
         .environment(\.colorScheme, .dark)
     }

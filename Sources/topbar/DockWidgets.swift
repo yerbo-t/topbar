@@ -21,6 +21,8 @@ struct DockGlass: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) {
         if #available(macOS 26.0, *), let glass = view as? NSGlassEffectView {
             glass.cornerRadius = cornerRadius
+            // Подписи и точки в Dock белые: без затемнения над белым окном они бледнеют.
+            glass.tintColor = NSColor.black.withAlphaComponent(0.35)
         } else {
             view.layer?.cornerRadius = cornerRadius
         }
