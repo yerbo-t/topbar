@@ -80,6 +80,10 @@ struct DockTileView: View {
             DockTimerView(model: model, size: size)
                 .contextMenu { Button("Убрать таймер из Dock") { model.remove(tile.id) } }
                 .modifier(Reorder(model: model, id: tile.id, files: nil))
+        case .item(.events):
+            DockEventsView(model: model, events: model.events, size: size)
+                .contextMenu { Button("Убрать события из Dock") { model.remove(tile.id) } }
+                .modifier(Reorder(model: model, id: tile.id, files: nil))
         case .item(.app(let app)):
             iconButton(app.name, image: model.icon(path: app.path), badge: model.badges[app.path]) { model.open(app) }
                 .contextMenu { appMenu(app, pinned: true) }

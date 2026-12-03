@@ -24,6 +24,7 @@ public enum DockItem: Codable, Equatable, Sendable, Identifiable {
     case music
     case date
     case timer
+    case events
 
     public var id: String {
         switch self {
@@ -34,6 +35,7 @@ public enum DockItem: Codable, Equatable, Sendable, Identifiable {
         case .music: "music"
         case .date: "date"
         case .timer: "timer"
+        case .events: "events"
         }
     }
 }

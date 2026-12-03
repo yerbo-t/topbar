@@ -155,6 +155,7 @@ struct DockPages: View {
                 }
                 widgetToggle("Дата: щелчок открывает Календарь", .date)
                 widgetToggle("Таймер и секундомер", .timer)
+                widgetToggle("События: ближайшее из Календаря (нужен доступ)", .events)
                 HStack {
                     Button("Разделитель") { model.addSpacer() }
                     Button("Папка…") { pickFolder() }
@@ -195,6 +196,9 @@ struct DockPages: View {
             case .timer:
                 Image(systemName: "timer")
                 Text("Таймер")
+            case .events:
+                Image(systemName: "calendar.badge.clock")
+                Text("События")
             case .group(let group):
                 Image(systemName: "square.grid.2x2")
                 Text("\(group.name) · \(group.apps.count)")

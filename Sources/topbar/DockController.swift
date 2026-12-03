@@ -69,7 +69,12 @@ final class DockController {
         model.importFromSystemDock(prefs)
         if arguments.contains("--debug-dock-shown") {
             model.style.isAlwaysVisible = true
-            for widget in [DockItem.music, .date, .timer] { model.setWidget(widget, true) }
+            let soon = Date().addingTimeInterval(37 * 60), tomorrow = Date().addingTimeInterval(86400)
+            model.events.useSample([
+                AgendaEvent(id: "1", title: "Созвон по проекту", start: soon, end: soon.addingTimeInterval(1800), color: "#34c759"),
+                AgendaEvent(id: "2", title: "Врач", start: tomorrow, end: tomorrow.addingTimeInterval(3600), color: "#ff9500"),
+            ])
+            for widget in [DockItem.music, .date, .timer, .events] { model.setWidget(widget, true) }
             for case .app(let app) in model.items.suffix(8).prefix(3) { model.group(app, into: model.groups.first?.id) }
             model.addProfile()
         }

@@ -30,6 +30,7 @@ final class DockModel: ObservableObject {
     /// Один на все профили: смена профиля отсчёт не прерывает.
     @Published private(set) var timer = DockTimer()
     private var ticker: Timer?
+    let events = DockEvents()
 
     /// Ряд или вид изменились: панели пора пересчитать размер.
     var onChange: (() -> Void)?
@@ -86,6 +87,7 @@ final class DockModel: ObservableObject {
 
     /// Счётчики и корзина: перечитываются, пока Dock на экране.
     func refreshBadges() {
+        if items.contains(.events) { events.refresh() }
         isTrashFull = SystemDock.preferences()["trash-full"] as? Bool ?? false
         guard AXIsProcessTrusted(), let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else {
             badges = [:]
@@ -198,9 +200,10 @@ final class DockModel: ObservableObject {
     func removeFromGroup(_ app: DockApp) { items = DockLayout.pinning(app, in: DockLayout.taking(app.bundleId, from: items)) }
     func ungroup(_ id: String) { openPopoverId = nil; items = DockLayout.ungrouping(id, in: items) }
     func addSpacer() { items = DockLayout.adding(.spacer(id: UUID().uuidString), to: items) }
-    /// Музыка, дата и таймер стоят в ряду по одному.
+    /// Музыка, дата, таймер и события стоят в ряду по одному.
     func setWidget(_ widget: DockItem, _ isOn: Bool) {
         if !isOn { remove(widget.id) } else if !items.contains(widget) { items = DockLayout.adding(widget, to: items) }
+        if isOn, widget == .events { events.requestAccess() }
     }
     func addFolder(path: String) { if !items.contains(.folder(path: path)) { items.append(.folder(path: path)) } }
     func addApp(at url: URL) {

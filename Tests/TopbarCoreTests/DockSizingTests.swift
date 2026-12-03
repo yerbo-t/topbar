@@ -26,6 +26,10 @@ final class DockSizingTests: XCTestCase {
         XCTAssertEqual(DockSizing.measure([DockTile(.item(.music))], spacing: 0, isMusicNarrow: true).units, 1)
     }
 
+    func testEventsTileIsWide() {
+        XCTAssertEqual(DockSizing.measure([DockTile(.item(.events))], spacing: 0).units, DockSizing.eventsUnits)
+    }
+
     func testDateTakesOneIconAndTimerIsWider() {
         let tiles = [DockTile(.item(.date)), DockTile(.item(.timer))]
         XCTAssertEqual(DockSizing.measure(tiles, spacing: 0).units, 1 + DockSizing.timerUnits)
