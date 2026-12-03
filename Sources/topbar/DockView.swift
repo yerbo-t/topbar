@@ -225,20 +225,22 @@ struct Reorder: ViewModifier {
         content
             .onDrag {
                 let provider = NSItemProvider()
-                provider.registerDataRepresentation(forTypeIdentifier: DockModel.tileType.identifier, visibility: .ownProcess) { done in
-                    done(Data(id.utf8), nil)
+                provider.registerDataRepresentation(forTypeIdentifier: UTType.utf8PlainText.identifier, visibility: .ownProcess) { done in
+                    done(Data(DockDrag.payload(id).utf8), nil)
                     return nil
                 }
                 return provider
             }
-            .onDrop(of: files == nil ? [DockModel.tileType] : [DockModel.tileType, .fileURL], isTargeted: $targeted) { providers in
-                if let tile = providers.first(where: { $0.hasItemConformingToTypeIdentifier(DockModel.tileType.identifier) }) {
-                    _ = tile.loadDataRepresentation(forTypeIdentifier: DockModel.tileType.identifier) { data, _ in
-                        guard let data, let source = String(data: data, encoding: .utf8) else { return }
+            .onDrop(of: files == nil ? [.utf8PlainText] : [.utf8PlainText, .fileURL], isTargeted: $targeted) { providers in
+                // Сначала файлы: перенос из Finder несёт и ссылку, и текст.
+                if providers.contains(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) {
+                    guard let files else { return false }
+                    Self.load(providers, then: files)
+                } else if let tile = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.utf8PlainText.identifier) }) {
+                    _ = tile.loadDataRepresentation(forTypeIdentifier: UTType.utf8PlainText.identifier) { data, _ in
+                        guard let data, let source = DockDrag.tileId(from: String(decoding: data, as: UTF8.self)) else { return }
                         Task { @MainActor in model.move(source, onto: id) }
                     }
-                } else if let files {
-                    Self.load(providers, then: files)
                 }
                 return true
             }

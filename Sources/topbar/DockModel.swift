@@ -2,12 +2,10 @@ import AppKit
 import ApplicationServices
 import Combine
 import TopbarCore
-import UniformTypeIdentifiers
 
 /// Что показывает свой Dock и что с этим можно сделать.
 @MainActor
 final class DockModel: ObservableObject {
-    static let tileType = UTType(exportedAs: "dev.topbar.dock-tile")
     private static let profilesKey = "dockProfiles"
     /// До профилей ряд и вид хранились отдельно: из них делается первый профиль.
     private static let itemsKey = "dockItems"
