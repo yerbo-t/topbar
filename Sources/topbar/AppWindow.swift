@@ -71,7 +71,7 @@ final class AppWindowModel: ObservableObject {
     }
 }
 
-/// Настоящее окно программы. Пока открыто, topbar — обычное приложение (значок в Dock, ⌘Tab, меню «Правка»).
+/// Настоящее окно программы. Приложение и при нём остаётся без значка в Dock и ⌘Tab — см. `show`.
 @MainActor
 final class AppWindowController: NSObject, NSWindowDelegate {
     let model: AppWindowModel
@@ -106,7 +106,8 @@ final class AppWindowController: NSObject, NSWindowDelegate {
         model.icons.refresh()
         // Для снимков при проверке: окно за чужими, фокус у владельца не отбирается.
         if CommandLine.arguments.contains("--debug-quiet") { window?.orderBack(nil); return }
-        NSApp.setActivationPolicy(.regular)
+        // Обычной программой (значок в Dock и ⌘Tab) на время окна не становимся: тогда на macOS 27 меню Dock при
+        // полноэкранном столе открывалось на другом столе, и его не было видно.
         if NSApp.mainMenu == nil { NSApp.mainMenu = Self.mainMenu() }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
@@ -128,11 +129,7 @@ final class AppWindowController: NSObject, NSWindowDelegate {
         DispatchQueue.main.async { [weak self] in self?.model.changed() }
     }
 
-    func windowWillClose(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
-    }
-
-    /// Без главного меню в обычном приложении не работают ⌘C/⌘V в полях и ⌘W.
+    /// Самого меню не видно, но без него не работают ⌘C/⌘V в полях и ⌘W.
     private static func mainMenu() -> NSMenu {
         let main = NSMenu()
         func submenu(_ title: String, _ items: [(String, Selector, String)]) {
