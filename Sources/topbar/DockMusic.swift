@@ -10,6 +10,8 @@ struct DockMusicView: View {
     @ObservedObject var island: IslandViewModel
     let size: CGFloat
     @State private var hovering = false
+    /// Цвет обложки; пересчитывается, только когда сменилась картинка: плеер обновляется каждую секунду.
+    @State private var accent = DockTheme.music
 
     var body: some View {
         let isNarrow = model.style.isMusicNarrow
@@ -20,6 +22,10 @@ struct DockMusicView: View {
             if !isNarrow { details }
         }
         .frame(width: isNarrow ? size : size * DockSizing.musicUnits, height: size)
+        .background { if !isNarrow { RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(DockTheme.gradient(accent)) } }
+        .onChange(of: island.artwork, initial: true) { _, image in
+            accent = image.flatMap(DockTheme.accent(of:))?.darkened() ?? DockTheme.music
+        }
         .dockDecoration(name: island.nowPlaying?.title ?? "Музыка", isRunning: false, hovering: $hovering)
         .popover(isPresented: Binding(get: { model.openPopoverId == Self.popoverId && island.nowPlaying != nil },
                                       set: { if !$0, model.openPopoverId == Self.popoverId { model.openPopoverId = nil } }), arrowEdge: .top) { player }
@@ -56,10 +62,12 @@ struct DockMusicView: View {
                         model.openPopoverId = nil
                         openSource()
                     }
+                    .buttonStyle(DockChipStyle(fill: DockTheme.color(accent), isWide: true))
                 }
             }
             .frame(width: 220)
             .padding(14)
+            .background(DockTheme.gradient(accent).opacity(0.45))
         }
     }
 

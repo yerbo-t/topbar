@@ -103,21 +103,25 @@ struct DockEventsView: View {
 
     private func face(now: Date) -> some View {
         let next = events.access == .granted ? DockAgenda.next(events.events, now: now, calendar: .current) : nil
+        let backing = next?.color.flatMap(TileColor.init(hex:))?.darkened()
         return HStack(spacing: size * 0.12) {
-            RoundedRectangle(cornerRadius: 2).fill(color(next?.color)).frame(width: 3, height: size * 0.56)
+            RoundedRectangle(cornerRadius: 2).fill(backing == nil ? color(next?.color) : .white).frame(width: 3, height: size * 0.56)
             VStack(alignment: .leading, spacing: 2) {
                 Text(next?.title ?? (events.access == .granted ? "Нет событий" : "Календарь"))
                     .font(.system(size: max(10, size * 0.22), weight: .semibold))
                 Text(next.map { DockAgenda.when($0, now: now, calendar: .current, locale: Self.locale) }
                      ?? (events.access == .granted ? "на неделю" : "дать доступ"))
-                    .font(.system(size: max(9, size * 0.19))).opacity(0.7)
+                    .font(.system(size: max(9, size * 0.19))).opacity(0.8)
             }
             .lineLimit(1).foregroundStyle(.white)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, size * 0.16)
         .frame(width: size * DockSizing.eventsUnits, height: size)
-        .background(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(.white.opacity(0.14)))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+            if let backing { shape.fill(DockTheme.gradient(backing)) } else { shape.fill(DockTheme.plain) }
+        }
     }
 
     private var week: some View {
@@ -144,6 +148,7 @@ struct DockEventsView: View {
                 model.openPopoverId = nil
                 NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Calendar.app"), configuration: NSWorkspace.OpenConfiguration())
             }
+            .buttonStyle(DockChipStyle(fill: days.first?.events.first?.color.flatMap(TileColor.init(hex:)).map { DockTheme.color($0.darkened()) } ?? DockTheme.plain, isWide: true))
         }
         .frame(width: 260)
         .padding(14)

@@ -39,12 +39,12 @@ struct DockDateView: View {
         TimelineView(.everyMinute) { context in
                 VStack(spacing: 0) {
                     Text(context.date.formatted(.dateTime.weekday(.abbreviated).locale(Self.locale)).uppercased())
-                        .font(.system(size: max(9, size * 0.2), weight: .semibold)).foregroundStyle(.red)
+                        .font(.system(size: max(9, size * 0.2), weight: .bold)).foregroundStyle(DockTheme.color(DockTheme.finished))
                     Text(context.date.formatted(.dateTime.day().locale(Self.locale)))
-                        .font(.system(size: size * 0.46, weight: .medium)).foregroundStyle(.white)
+                        .font(.system(size: size * 0.46, weight: .medium)).foregroundStyle(DockTheme.ink)
                 }
                 .frame(width: size, height: size)
-                .background(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(.white.opacity(0.14)))
+                .background(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(DockTheme.paper))
             .dockTap {
                 NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Calendar.app"), configuration: NSWorkspace.OpenConfiguration())
             }
@@ -87,9 +87,9 @@ struct DockTimerView: View {
         let shape = RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
         let isFinished = model.timer.state == .finished
         return ZStack(alignment: .bottomLeading) {
-            shape.fill(isFinished ? Color.red.opacity(0.85) : .white.opacity(0.14))
+            shape.fill(DockTheme.gradient(isFinished ? DockTheme.finished : DockTheme.timer))
             if model.timer.progress(now: now) > 0, !isFinished {
-                Rectangle().fill(.orange).frame(width: width * model.timer.progress(now: now), height: 3)
+                Rectangle().fill(.white).frame(width: width * model.timer.progress(now: now), height: 3)
             }
             Group {
                 switch model.timer.state {
@@ -120,28 +120,35 @@ struct DockTimerView: View {
     private var choices: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Минуты").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(40), spacing: 6), count: 4), alignment: .leading, spacing: 6) {
-                ForEach(Self.minutes, id: \.self) { minutes in
-                    Button("\(minutes)") { start(minutes) }
-                        .accessibilityLabel("Запустить на \(minutes) мин")
+            // Не LazyVGrid: окошко считало его высоту меньше настоящей и обрезало верх и низ.
+            ForEach([Self.minutes.prefix(4), Self.minutes.suffix(4)], id: \.self) { row in
+                HStack(spacing: 6) {
+                    ForEach(row, id: \.self) { minutes in
+                        Button("\(minutes)") { start(minutes) }
+                            .buttonStyle(DockChipStyle(fill: DockTheme.timerBright.opacity(0.28), isWide: true))
+                            .accessibilityLabel("Запустить на \(minutes) мин")
+                    }
                 }
             }
             HStack(spacing: 6) {
                 Stepper("Своё: \(custom) мин", value: $custom, in: 1...600).monospacedDigit()
-                Button("Пуск") { start(custom) }
+                Button("Пуск") { start(custom) }.buttonStyle(DockChipStyle(fill: DockTheme.timerBright.opacity(0.28)))
             }
             Divider()
-            HStack(spacing: 6) {
-                Button("Секундомер") {
-                    model.startStopwatch()
-                    model.openPopoverId = nil
-                }
-                if model.timer.state != .idle {
+            Button("Секундомер") {
+                model.startStopwatch()
+                model.openPopoverId = nil
+            }
+            .buttonStyle(DockChipStyle(fill: DockTheme.timerBright, ink: DockTheme.timerInk, isWide: true))
+            if model.timer.state != .idle {
+                HStack(spacing: 6) {
                     Button(model.timer.isPaused ? "Продолжить" : "Пауза") { model.toggleTimerPause() }
-                    Button("Сбросить") { model.resetTimer() }
+                        .buttonStyle(DockChipStyle(isWide: true))
+                    Button("Сбросить") { model.resetTimer() }.buttonStyle(DockChipStyle(isWide: true))
                 }
             }
         }
+        .frame(width: 210)
         .padding(14)
     }
 
