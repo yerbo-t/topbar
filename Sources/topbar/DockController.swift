@@ -79,7 +79,6 @@ final class DockController {
     func setEnabled(_ on: Bool) {
         UserDefaults.standard.set(on, forKey: Self.enabledKey)
         if on {
-            UserDefaults.standard.set(true, forKey: "dockWasUsed")
             start()
         } else {
             shutdown()
@@ -104,6 +103,8 @@ final class DockController {
     private func start() {
         guard !isRunning else { return }
         isRunning = true
+        // Отмечаем здесь, а не только при включении: у кого Dock уже включён с прошлого запуска, тому объяснять тоже незачем.
+        UserDefaults.standard.set(true, forKey: "dockWasUsed")
         if !model.hasItems { model.importFromSystemDock(SystemDock.preferences()) }
         if !isPreview {
             // Пока системный уже спрятан нами (прошлый запуск не успел вернуть), прежними остаются сохранённые значения.
