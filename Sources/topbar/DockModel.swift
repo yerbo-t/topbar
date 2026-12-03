@@ -117,8 +117,13 @@ final class DockModel: ObservableObject {
         watchTimer()
     }
 
+    func startStopwatch() {
+        timer.startStopwatch(now: now)
+        watchTimer()
+    }
+
     func toggleTimerPause() {
-        if case .paused = timer.state { timer.resume(now: now) } else { timer.pause(now: now) }
+        if timer.isPaused { timer.resume(now: now) } else { timer.pause(now: now) }
         watchTimer()
     }
 

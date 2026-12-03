@@ -151,7 +151,7 @@ struct DockPages: View {
             Section("Виджеты и разделители") {
                 widgetToggle("Музыка: обложка, название и кнопки", .music)
                 widgetToggle("Дата: щелчок открывает Календарь", .date)
-                widgetToggle("Таймер", .timer)
+                widgetToggle("Таймер и секундомер", .timer)
                 HStack {
                     Button("Разделитель") { model.addSpacer() }
                     Button("Папка…") { pickFolder() }

@@ -48,6 +48,27 @@ final class DockTimerTests: XCTestCase {
         XCTAssertEqual(timer.state, .idle)
     }
 
+    func testStopwatchCountsUpAndKeepsTimeWhilePaused() {
+        var timer = DockTimer()
+        timer.startStopwatch(now: 1000)
+        XCTAssertEqual(timer.text(now: 1065.9), "01:05")
+        timer.pause(now: 1070)
+        XCTAssertEqual(timer.text(now: 9000), "01:10")
+        timer.resume(now: 9000)
+        XCTAssertEqual(timer.text(now: 9005), "01:15")
+    }
+
+    func testStopwatchNeverFinishes() {
+        var timer = DockTimer()
+        timer.startStopwatch(now: 1000)
+        XCTAssertFalse(timer.tick(now: 100_000))
+        XCTAssertEqual(timer.progress(now: 100_000), 0)
+    }
+
+    func testCountdownTextShowsWhatIsLeft() {
+        XCTAssertEqual(running().text(now: 1015), "00:45")
+    }
+
     func testTextShowsMinutesAndSecondsAndHoursWhenNeeded() {
         XCTAssertEqual(DockTimer.text(300), "05:00")
         XCTAssertEqual(DockTimer.text(59.2), "01:00")

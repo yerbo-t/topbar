@@ -1,12 +1,15 @@
 import Foundation
 
-/// Таймер обратного отсчёта на своём Dock. Время — настенное, в секундах: сон Mac тоже считается.
+/// Таймер и секундомер на своём Dock. Время — настенное, в секундах: сон Mac тоже считается.
 public struct DockTimer: Equatable, Sendable {
     public enum State: Equatable, Sendable {
         case idle
         case running(end: Double)
         case paused(left: Double)
         case finished
+        /// Секундомер: `start` — когда пошёл бы отсчёт без пауз.
+        case counting(start: Double)
+        case countPaused(elapsed: Double)
     }
 
     public private(set) var state = State.idle
@@ -19,12 +22,32 @@ public struct DockTimer: Equatable, Sendable {
         state = .running(end: now + seconds)
     }
 
+    public mutating func startStopwatch(now: Double) {
+        duration = 0
+        state = .counting(start: now)
+    }
+
     public mutating func pause(now: Double) {
-        if case .running = state { state = .paused(left: remaining(now: now)) }
+        switch state {
+        case .running: state = .paused(left: remaining(now: now))
+        case .counting(let start): state = .countPaused(elapsed: max(0, now - start))
+        default: break
+        }
     }
 
     public mutating func resume(now: Double) {
-        if case .paused(let left) = state { state = .running(end: now + left) }
+        switch state {
+        case .paused(let left): state = .running(end: now + left)
+        case .countPaused(let elapsed): state = .counting(start: now - elapsed)
+        default: break
+        }
+    }
+
+    public var isPaused: Bool {
+        switch state {
+        case .paused, .countPaused: true
+        default: false
+        }
     }
 
     public mutating func reset() { self = DockTimer() }
@@ -38,7 +61,7 @@ public struct DockTimer: Equatable, Sendable {
 
     public func remaining(now: Double) -> Double {
         switch state {
-        case .idle, .finished: 0
+        case .idle, .finished, .counting, .countPaused: 0
         case .running(let end): max(0, end - now)
         case .paused(let left): left
         }
@@ -48,6 +71,15 @@ public struct DockTimer: Equatable, Sendable {
     public func progress(now: Double) -> Double {
         guard duration > 0 else { return 0 }
         return min(1, max(0, 1 - remaining(now: now) / duration))
+    }
+
+    /// Что написано на плитке: у таймера — сколько осталось, у секундомера — сколько прошло (только целые секунды).
+    public func text(now: Double) -> String {
+        switch state {
+        case .counting(let start): Self.text(max(0, now - start).rounded(.down))
+        case .countPaused(let elapsed): Self.text(elapsed.rounded(.down))
+        default: Self.text(remaining(now: now))
+        }
     }
 
     /// «05:00», «1:02:05»; неполная секунда считается целой.

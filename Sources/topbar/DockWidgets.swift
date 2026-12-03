@@ -55,12 +55,14 @@ struct DockDateView: View {
     }
 }
 
-/// Таймер: щелчок открывает выбор минут, а когда время вышло — сбрасывает.
+/// Таймер и секундомер: щелчок открывает выбор, а когда время вышло — сбрасывает.
 struct DockTimerView: View {
     static let popoverId = "timer"
-    private static let minutes = [1, 5, 10, 25, 45]
+    private static let minutes = [1, 5, 10, 15, 25, 30, 45, 60]
     @ObservedObject var model: DockModel
     let size: CGFloat
+    /// Своё время набирается кнопками: панель Dock не берёт клавиатуру.
+    @State private var custom = 20
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -86,17 +88,17 @@ struct DockTimerView: View {
         let isFinished = model.timer.state == .finished
         return ZStack(alignment: .bottomLeading) {
             shape.fill(isFinished ? Color.red.opacity(0.85) : .white.opacity(0.14))
-            if model.timer.state != .idle, !isFinished {
+            if model.timer.progress(now: now) > 0, !isFinished {
                 Rectangle().fill(.orange).frame(width: width * model.timer.progress(now: now), height: 3)
             }
             Group {
                 switch model.timer.state {
                 case .idle: Label("Таймер", systemImage: "timer").font(.system(size: max(10, size * 0.22), weight: .semibold))
                 case .finished: Text("Готово").font(.system(size: max(11, size * 0.26), weight: .bold))
-                case .running, .paused:
-                    Text(DockTimer.text(model.timer.remaining(now: now)))
+                case .running, .paused, .counting, .countPaused:
+                    Text(model.timer.text(now: now))
                         .font(.system(size: max(11, size * 0.36), weight: .semibold)).monospacedDigit()
-                        .opacity(isPaused ? 0.55 : 1)
+                        .opacity(model.timer.isPaused ? 0.55 : 1)
                 }
             }
             .lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.white)
@@ -106,35 +108,45 @@ struct DockTimerView: View {
         .clipShape(shape)
     }
 
-    private var isPaused: Bool { if case .paused = model.timer.state { true } else { false } }
-
     private func label(now: Double) -> String {
         switch model.timer.state {
         case .idle: "Таймер: выбрать время"
         case .finished: "Таймер: время вышло. Сбросить"
-        case .running, .paused: "Таймер: осталось \(DockTimer.text(model.timer.remaining(now: now)))"
+        case .running, .paused: "Таймер: осталось \(model.timer.text(now: now))"
+        case .counting, .countPaused: "Секундомер: прошло \(model.timer.text(now: now))"
         }
     }
 
     private var choices: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Минуты").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
-            HStack(spacing: 6) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(40), spacing: 6), count: 4), alignment: .leading, spacing: 6) {
                 ForEach(Self.minutes, id: \.self) { minutes in
-                    Button("\(minutes)") {
-                        model.startTimer(minutes: minutes)
-                        model.openPopoverId = nil
-                    }
-                    .accessibilityLabel("Запустить на \(minutes) мин")
+                    Button("\(minutes)") { start(minutes) }
+                        .accessibilityLabel("Запустить на \(minutes) мин")
                 }
             }
-            if model.timer.state != .idle {
-                HStack(spacing: 6) {
-                    Button(isPaused ? "Продолжить" : "Пауза") { model.toggleTimerPause() }
+            HStack(spacing: 6) {
+                Stepper("Своё: \(custom) мин", value: $custom, in: 1...600).monospacedDigit()
+                Button("Пуск") { start(custom) }
+            }
+            Divider()
+            HStack(spacing: 6) {
+                Button("Секундомер") {
+                    model.startStopwatch()
+                    model.openPopoverId = nil
+                }
+                if model.timer.state != .idle {
+                    Button(model.timer.isPaused ? "Продолжить" : "Пауза") { model.toggleTimerPause() }
                     Button("Сбросить") { model.resetTimer() }
                 }
             }
         }
         .padding(14)
+    }
+
+    private func start(_ minutes: Int) {
+        model.startTimer(minutes: minutes)
+        model.openPopoverId = nil
     }
 }
