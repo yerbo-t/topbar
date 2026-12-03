@@ -22,7 +22,8 @@ enum Dialog {
                                 modal: @escaping @MainActor () -> NSApplication.ModalResponse,
                                 then: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
         NSApp.activate(ignoringOtherApps: true)
-        guard let host = NSApp.windows.first(where: { $0.identifier == hostId && $0.isVisible && $0.isOnActiveSpace }) else {
+        let hosts = NSApp.windows.filter { $0.identifier == hostId && $0.isVisible && $0.isOnActiveSpace }
+        guard let host = hosts.first(where: \.isKeyWindow) ?? hosts.first else {
             // Без своего окна на виду — отдельным окном, но уже после щелчка, который его вызвал.
             DispatchQueue.main.async { then(modal()) }
             return
@@ -30,6 +31,12 @@ enum Dialog {
         // Второй вопрос поверх открытого не копим: каждый считает разницу от файла, каким он был при открытии.
         guard host.attachedSheet == nil else { return NSSound.beep() }
         host.makeKeyAndOrderFront(nil)
-        sheet(host) { response in MainActor.assumeIsolated { then(response) } }
+        sheet(host) { response in
+            MainActor.assumeIsolated {
+                // Лист ещё висит, пока идёт ответ на него: без этого сообщение об ошибке из ответа пропало бы под проверкой выше.
+                host.attachedSheet?.orderOut(nil)
+                then(response)
+            }
+        }
     }
 }
