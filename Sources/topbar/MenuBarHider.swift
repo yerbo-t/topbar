@@ -25,9 +25,8 @@ final class MenuBarHider {
         CGFloat(PusherPlacement.hiddenLength(osMajor: osMajor, screenWidths: NSScreen.screens.map { Double($0.frame.width) }))
     }
     private static let osMajor = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
-    /// До macOS 27 у каждого значка своё окно и место задаёт приложение. С 27 всю строку рисует одно окно, а порядок помнит
-    /// система: значки левее знака не сосчитать и выталкиватель не переставить.
-    private static let hasLegacyBar = osMajor < 27
+    /// С macOS 27 значки левее знака не сосчитать и выталкиватель не переставить (`MenuBarLayout.hasItemWindows`).
+    private static let hasLegacyBar = MenuBarLayout.hasItemWindows
     /// Размер черты-разделителя; окно значка шире на 16 пунктов отступов.
     private static let dividerSize = NSSize(width: 3, height: 14)
     /// Опрос положения выталкивателя при сворачивании: шаг, предел попыток (≈2,7 с) и как часто подталкивать длиной (≈0,15 с).

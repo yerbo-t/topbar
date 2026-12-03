@@ -8,6 +8,10 @@ enum MenuBarLayout {
     /// Длина значка topbar в строке меню (окно значка шире на 16 пунктов отступов).
     static let controlIconLength: CGFloat = 20
 
+    /// До macOS 27 у каждого значка своё окно и место задаёт приложение. С 27 всю строку рисует одно окно, порядок помнит
+    /// система, а спрятанные значки приложениям не отдаются.
+    static let hasItemWindows = ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 27
+
     /// Рамки значков в строке меню (в координатах экрана с началом слева вверху), без окон самого острова.
     static func statusItemFrames(on screen: NSScreen) -> [CGRect] {
         guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,

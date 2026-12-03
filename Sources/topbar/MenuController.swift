@@ -49,7 +49,11 @@ final class MenuController: NSObject, NSMenuDelegate {
         }
         list.model.onNothingToHide = { [weak self] in self?.list.hide(); self?.showNothingToHide() }
         list.model.onShowMenu = { [weak self] in self?.showAppMenu() }
-        hider.onStateChange = { [weak self] in self?.updateIcon(); self?.list.model.objectWillChange.send() }
+        hider.onStateChange = { [weak self] in
+            self?.updateIcon()
+            self?.list.model.objectWillChange.send()
+            self?.rememberShownItems()
+        }
         hider.onSafetyRevert = { [weak self] in self?.showSafetyAlert() }
         if Settings.hidesMenuBarIcons { hider.enable(control: statusItem); list.model.hider = hider }
         updateIcon()
@@ -91,6 +95,12 @@ final class MenuController: NSObject, NSMenuDelegate {
         let event = NSApp.currentEvent
         guard let frame = iconFrame else { return }
         glyphClicked(anchoredTo: frame, secondary: event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true)
+    }
+
+    /// С macOS 27 спрятанные значки из «Универсального доступа» пропадают: запоминаем их, пока они показаны.
+    private func rememberShownItems() {
+        guard !MenuBarLayout.hasItemWindows, hider.isEnabled, !hider.isCollapsed else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.list.model.refresh() }
     }
 
     /// `frame` — где стоит знак: под ним открывается панель.
