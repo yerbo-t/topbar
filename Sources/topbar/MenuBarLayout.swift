@@ -76,6 +76,9 @@ enum MenuBarLayout {
                 guard let frame = axFrame(child) else { continue }
                 if axAttribute(child, "AXIdentifier") as? String == "menu-bar-overflow-indicator" { overflow = frame } else { items.append(frame) }
             }
+            // Окон строки несколько (по столам) с одним и тем же содержимым: хватает первого непустого, а замер идёт на главном
+            // потоке раз в пару секунд.
+            if !items.isEmpty { break }
         }
         let notchRight = Double(display.midX + notchWidth / 2)
         guard let free = MenuBarSpace.freeRightOfNotch(items: items, overflowButton: overflow, notchRight: notchRight) else { return .unknown }
