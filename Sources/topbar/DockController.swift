@@ -9,6 +9,8 @@ final class DockController {
     private static let backupKey = "dockSystemBackup"
 
     let model: DockModel
+    /// Живые значки в системном Dock: от того, включён ли свой Dock, не зависят.
+    let tiles = SystemDockTiles()
     private let metrics = DockMetrics()
     private let panel: NSPanel
     private let host: NSHostingView<DockView>
@@ -45,7 +47,12 @@ final class DockController {
         host = NSHostingView(rootView: DockView(model: model, metrics: metrics))
         host.sizingOptions = []
         panel.contentView = host
-        model.onChange = { [weak self] in DispatchQueue.main.async { self?.relayout() } }
+        model.onChange = { [weak self] in
+            DispatchQueue.main.async {
+                self?.relayout()
+                self?.updateTiles()
+            }
+        }
         model.onShowSettings = { [weak self] in self?.showSettings() }
         model.onShowSection = { [weak self] in self?.onShowSection?($0) }
         // Из своего меню: панель уберётся вместе с меню, поэтому после того, как оно закроется.
@@ -57,12 +64,18 @@ final class DockController {
     /// При запуске приложения: включён — спрятать системный и показать свой; выключен, а прежние значения лежат
     /// (прошлый запуск оборвался) — вернуть системный.
     func launch() {
+        updateTiles()
+        tiles.start()
         if isEnabled {
             start()
         } else if let backup = storedBackup, SystemDock.isHidden {
             SystemDock.restore(backup)
             storedBackup = nil
         }
+    }
+
+    private func updateTiles() {
+        if !isPreview { tiles.update(groups: SystemDockTile.groups(in: model.book)) }
     }
 
     /// Только для проверки: `--debug-dock-preview <настройки Dock>`, с `--debug-dock-shown` — виден всегда и с музыкой и группой.

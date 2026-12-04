@@ -44,6 +44,15 @@ final class SystemDockTileTests: XCTestCase {
         XCTAssertEqual(plist["CFBundleName"] as? String, "Таймер")
     }
 
+    func testStampChangesWithTheAppsAndWithTheProgram() {
+        var tile = SystemDockTile(id: "group-a", config: SystemDockTileConfig(kind: .group, name: "Работа"))
+        let old = tile.stamp(program: "1")
+        XCTAssertEqual(tile.stamp(program: "1"), old)
+        XCTAssertNotEqual(tile.stamp(program: "2"), old)
+        tile.config.apps = [app]
+        XCTAssertNotEqual(tile.stamp(program: "1"), old)
+    }
+
     func testGroupsOfAllProfilesAreListedOnce() {
         var book = DockProfiles(items: [.group(group("a", "Работа"))])
         book.add(id: "second", name: "Второй")

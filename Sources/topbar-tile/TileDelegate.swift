@@ -32,11 +32,6 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
                 if let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier { self?.previous = app }
             }
         }
-        // topbar переписал config.json: перечитать и перерисовать.
-        DistributedNotificationCenter.default().addObserver(forName: Notification.Name(SystemDockTile.changedNotification),
-                                                            object: Bundle.main.bundleIdentifier, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.model.reload() }
-        }
         NSApp.dockTile.contentView = face
         model.onChange = { [weak self] in
             self?.face.needsDisplay = true

@@ -21,19 +21,28 @@ public struct SystemDockTile: Equatable, Sendable {
     /// «timer» или «group-<id>»: имя папки значка и хвост идентификатора пакета.
     public var id: String
     public var config: SystemDockTileConfig
+    public init(id: String, config: SystemDockTileConfig) { self.id = id; self.config = config }
 
     public static let executableName = "topbar-tile"
     public static let configName = "config.json"
     /// Ключ Info.plist, по которому программа значка находит свои настройки.
     public static let configKey = "TopbarTileConfig"
-    /// Распределённое уведомление «config.json переписан»; object — идентификатор пакета значка.
-    public static let changedNotification = "dev.topbar.tile.changed"
     private static let timerId = "timer"
     private static let groupPrefix = "group-"
 
     public var appName: String { Self.fileName(config.name) + ".app" }
 
-    public func bundleIdentifier(main: String) -> String { "\(main).tile.\(id)" }
+    /// Отметка собранного пакета: другая — значит пересобрать (сменились настройки или сама программа значка).
+    public func stamp(program: String) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let settings = (try? encoder.encode(config)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        return program + "\n" + settings
+    }
+
+    public func bundleIdentifier(main: String) -> String { Self.bundleIdentifier(main: main, id: id) }
+    public static func bundleIdentifier(main: String, id: String) -> String { identifierPrefix(main: main) + id }
+    public static func identifierPrefix(main: String) -> String { main + ".tile." }
 
     public func infoPlist(main: String, configPath: String) -> [String: Any] {
         ["CFBundleExecutable": Self.executableName,

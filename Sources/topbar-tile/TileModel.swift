@@ -4,18 +4,17 @@ import TopbarCore
 /// Состояние значка: настройки из файла и таймер, переживающий перезапуск программы.
 @MainActor
 final class TileModel: ObservableObject {
-    @Published private(set) var config: SystemDockTileConfig
+    /// Меняются настройки — topbar пересобирает пакет и запускает значок заново.
+    let config: SystemDockTileConfig
     @Published private(set) var timer = DockTimer()
     @Published private(set) var now = Date().timeIntervalSince1970
     var onChange: () -> Void = {}
-    private let configPath: String
     private var clock: Timer?
     private static let timerKey = "timer"
     /// Кончившийся давно таймер (Mac был выключен) отмечается молча.
     private static let lateSignal: Double = 60
 
     init(configPath: String) {
-        self.configPath = configPath
         config = TileConfigFile.load(configPath) ?? SystemDockTileConfig(kind: .timer, name: "Таймер")
     }
 
@@ -25,11 +24,6 @@ final class TileModel: ObservableObject {
             timer = saved
         }
         run()
-    }
-
-    func reload() {
-        if let new = TileConfigFile.load(configPath) { config = new }
-        onChange()
     }
 
     func start(minutes: Int) { change { $0.start(seconds: Double(minutes * 60), now: Date().timeIntervalSince1970) } }

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Собирает build/topbar.app: приложение, мост хука, помощник плеера, Sparkle (автообновление), значок. Подписывает.
+# Собирает build/topbar.app: приложение, мост хука, программу значков Dock, помощник плеера, Sparkle (автообновление), значок. Подписывает.
 # Использование: scripts/build-app.sh [--install]    (--install копирует в ~/Applications)
 # Переменные окружения:
 #   TOPBAR_VERSION       версия (по умолчанию — из файла VERSION)
@@ -21,6 +21,7 @@ APP="build/topbar.app"
 
 swift build -c release --product topbar
 swift build -c release --product topbar-hook
+swift build -c release --product topbar-tile
 BIN="$(swift build -c release --show-bin-path)"
 SPARKLE="$(find .build/artifacts -maxdepth 6 -type d -name Sparkle.framework -path '*macos-arm64_x86_64*' | head -1)"
 [[ -d "$SPARKLE" ]] || { echo "не найден Sparkle.framework (swift package resolve)"; exit 1; }
@@ -29,6 +30,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN/topbar" "$APP/Contents/MacOS/topbar"
 cp "$BIN/topbar-hook" "$APP/Contents/MacOS/topbar-hook"
+cp "$BIN/topbar-tile" "$APP/Contents/MacOS/topbar-tile"
 ditto "$SPARKLE" "$APP/Contents/Frameworks/Sparkle.framework"
 
 # Info.plist: версия, лента обновлений, открытый ключ подписи обновлений.
@@ -95,6 +97,7 @@ done
 sign "$APP/Contents/Frameworks/Sparkle.framework"
 sign "$APP/Contents/Resources/libtbnowplaying.dylib"
 sign "$APP/Contents/MacOS/topbar-hook"
+sign "$APP/Contents/MacOS/topbar-tile"
 sign "$APP"
 codesign --verify --strict "$APP" && echo "подпись проверена: $(codesign -dr - "$APP" 2>&1 | sed -n 's/^# designated => //p;s/^designated => //p' | cut -c1-110)"
 echo "собрано: $APP  версия $VERSION ($BUILD), подпись «${IDENTITY}»${FEED_URL:+, лента ${FEED_URL}}"

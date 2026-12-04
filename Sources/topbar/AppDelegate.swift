@@ -111,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    func applicationWillTerminate(_ notification: Notification) { dock?.shutdown(); hub?.stop(); model?.player.stop() }
+    func applicationWillTerminate(_ notification: Notification) { dock?.tiles.stop(); dock?.shutdown(); hub?.stop(); model?.player.stop() }
 
     private func fatal(_ title: String, _ text: String) {
         let alert = NSAlert()

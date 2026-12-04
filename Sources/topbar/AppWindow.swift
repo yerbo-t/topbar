@@ -3,11 +3,12 @@ import SwiftUI
 
 /// Разделы окна программы.
 enum AppSection: String, CaseIterable, Identifiable {
-    case dockApps, dockGroups, dockRow, dockStyle, menuBar, island, claude, general
+    case tiles, dockApps, dockGroups, dockRow, dockStyle, menuBar, island, claude, general
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .tiles: "Значки в системном Dock"
         case .dockApps: "Приложения"
         case .dockGroups: "Группы"
         case .dockRow: "Ряд и виджеты"
@@ -21,6 +22,7 @@ enum AppSection: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .tiles: "dock.rectangle"
         case .dockApps: "square.grid.3x3.fill"
         case .dockGroups: "folder.fill"
         case .dockRow: "rectangle.split.3x1.fill"
@@ -34,6 +36,7 @@ enum AppSection: String, CaseIterable, Identifiable {
 
     var color: Color {
         switch self {
+        case .tiles: .mint
         case .dockApps: .blue
         case .dockGroups: .indigo
         case .dockRow: .purple
@@ -172,6 +175,7 @@ struct AppWindowView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("topbar").font(.system(size: 20, weight: .bold)).padding(.horizontal, 12).padding(.bottom, 10)
             heading("Dock")
+            row(.tiles)
             ForEach(AppSection.allCases.filter(\.isDock)) { row($0) }
             heading("Верх экрана")
             row(.menuBar)
@@ -209,6 +213,7 @@ struct AppWindowView: View {
 
     @ViewBuilder private var page: some View {
         switch model.section {
+        case .tiles: TilesPage(window: model, tiles: model.dock.tiles, model: model.dock.model)
         case .dockApps, .dockGroups, .dockRow, .dockStyle:
             DockPages(window: model, controller: model.dock, model: model.dock.model, section: model.section)
         case .menuBar: MenuBarPage(window: model, icons: model.icons)
