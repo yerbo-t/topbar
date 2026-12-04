@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "TopbarCore", targets: ["TopbarCore"]),
         .executable(name: "topbar-hook", targets: ["topbar-hook"]),
         .executable(name: "topbar-dev", targets: ["topbar-dev"]),
+        .executable(name: "topbar-tile", targets: ["topbar-tile"]),
         .executable(name: "topbar", targets: ["topbar"]),
     ],
     dependencies: [
@@ -18,6 +19,7 @@ let package = Package(
         .target(name: "TopbarCore"),
         .executableTarget(name: "topbar-hook", dependencies: ["TopbarCore"]),
         .executableTarget(name: "topbar-dev", dependencies: ["TopbarCore"]),
+        .executableTarget(name: "topbar-tile", dependencies: ["TopbarCore"]),
         .executableTarget(
             name: "topbar",
             dependencies: ["TopbarCore", .product(name: "Sparkle", package: "Sparkle")],

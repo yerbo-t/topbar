@@ -26,6 +26,8 @@ public struct SystemDockTile: Equatable, Sendable {
     public static let configName = "config.json"
     /// Ключ Info.plist, по которому программа значка находит свои настройки.
     public static let configKey = "TopbarTileConfig"
+    /// Распределённое уведомление «config.json переписан»; object — идентификатор пакета значка.
+    public static let changedNotification = "dev.topbar.tile.changed"
     private static let timerId = "timer"
     private static let groupPrefix = "group-"
 
