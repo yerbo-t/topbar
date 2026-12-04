@@ -8,7 +8,7 @@ enum AppSection: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .tiles: "Значки в системном Dock"
+        case .tiles: "Значки в Dock"
         case .dockApps: "Приложения"
         case .dockGroups: "Группы"
         case .dockRow: "Ряд и виджеты"

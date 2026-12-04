@@ -41,12 +41,12 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if panel == nil { show() } else { close() }
+        if panel == nil { show() } else { close(returningFocus: true) }
         return false
     }
 
     private func show() {
-        let host = NSHostingView(rootView: TileChoices(model: model) { [weak self] in self?.close() })
+        let host = NSHostingView(rootView: TileChoices(model: model) { [weak self] returningFocus in self?.close(returningFocus: returningFocus) })
         let size = host.fittingSize
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .popUpMenu
@@ -74,16 +74,23 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 MainActor.assumeIsolated {
                     guard let self, let shown = self.panel, shown === panel, !shown.frame.contains(at) else { return }
-                    self.close()
+                    self.close(returningFocus: false)
                 }
             }
         }
     }
 
-    private func close() {
-        if NSApp.isActive, let previous {
-            NSApp.yieldActivation(to: previous)
-            previous.activate()
+    /// `returningFocus` — вернуть вперёд того, кто был там до щелчка. Не нужно, когда человек сам уходит в другую программу.
+    private func close(returningFocus: Bool) {
+        if returningFocus, let previous {
+            // Не сразу: повторный щелчок по значку ещё делает впереди нас и перебил бы возврат.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                MainActor.assumeIsolated {
+                    guard NSApp.isActive else { return }
+                    NSApp.yieldActivation(to: previous)
+                    previous.activate()
+                }
+            }
         }
         panel?.orderOut(nil)
         panel = nil
