@@ -8,6 +8,11 @@ final class DockTimerTests: XCTestCase {
         return timer
     }
 
+    func testRunningTimerSurvivesSaving() throws {
+        let data = try JSONEncoder().encode(running())
+        XCTAssertEqual(try JSONDecoder().decode(DockTimer.self, from: data), running())
+    }
+
     func testStartedTimerCountsDown() {
         XCTAssertEqual(running().remaining(now: 1015), 45)
         XCTAssertEqual(running().progress(now: 1015), 0.25)
