@@ -126,6 +126,8 @@ final class SystemDockTiles: ObservableObject {
         try files.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
         try files.createDirectory(at: contents.appendingPathComponent("Resources"), withIntermediateDirectories: true)
         try files.copyItem(at: program, to: executable)
+        // Копия наследует карантин скачанного topbar, а разрешение «Всё равно открыть» на неё не переходит: macOS не открыла бы значок.
+        removexattr(executable.path, "com.apple.quarantine", 0)
         let plist = try PropertyListSerialization.data(fromPropertyList: tile.infoPlist(main: main, configPath: config.path),
                                                        format: .xml, options: 0)
         try plist.write(to: contents.appendingPathComponent("Info.plist"))
