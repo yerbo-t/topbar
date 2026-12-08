@@ -145,7 +145,10 @@ final class IslandPanelController {
         }
 
         let old = panel.frame
-        if reduceMotion || (old.size == target.size && old.origin == target.origin) {
+        // Окно на месте — ещё не значит, что фигура на месте: пока список сворачивается, окно остаётся большим, и повторное
+        // раскрытие совпадает с ним. Прыжок фигуры без пружины посреди прежней анимации SwiftUI не показывает: чёрное сжимается
+        // дальше, а подвал списка рисуется без подложки или остров застревает свёрнутым.
+        if reduceMotion || (old == target && model.shape == shapeTarget) {
             panel.setFrame(target, display: true)
             model.shape = shapeTarget
             return
