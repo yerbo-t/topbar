@@ -34,6 +34,32 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
     /// Сообщение автору об использовании (nil или недоступно — в этой сборке не используется).
     var telemetry: Telemetry?
+    var dock: DockController? {
+        didSet {
+            list.model.dock = dock
+            window = dock.map { AppWindowController(menu: self, dock: $0) }
+            dock?.onToggle = { [weak self] in
+                self?.list.model.dockChanged()
+                self?.window?.model.changed()
+            }
+            dock?.onShowSettings = { [weak self] in self?.showWindow(.dockStyle) }
+            dock?.onShowSection = { [weak self] in self?.showWindow($0) }
+            list.model.onSwitchDock = { [weak self] own in self?.useOwnDock(own) }
+            list.model.onShowWindow = { [weak self] in self?.showWindow(nil) }
+        }
+    }
+    /// Окно программы.
+    private var window: AppWindowController?
+    var hooksStatus: String { hooks.statusText() }
+    var isUsageOn: Bool { hooks.isUsageOn }
+    func setUsage(_ on: Bool) { hooks.setUsage(on) }
+
+    func showWindow(_ section: AppSection?) {
+        list.hide()
+        window?.show(section)
+    }
+
+    @objc func openWindow() { showWindow(nil) }
 
     override init() {
         if Settings.hidesMenuBarIcons { MenuBarHider.seedPositions() }
@@ -49,8 +75,13 @@ final class MenuController: NSObject, NSMenuDelegate {
         }
         list.model.onNothingToHide = { [weak self] in self?.list.hide(); self?.showNothingToHide() }
         list.model.onShowMenu = { [weak self] in self?.showAppMenu() }
-        hider.onStateChange = { [weak self] in self?.updateIcon(); self?.list.model.objectWillChange.send() }
+        hider.onStateChange = { [weak self] in
+            self?.updateIcon()
+            self?.list.model.objectWillChange.send()
+            self?.rememberShownItems()
+        }
         hider.onSafetyRevert = { [weak self] in self?.showSafetyAlert() }
+        hider.onDividerMisplaced = { [weak self] in self?.showDividerAlert() }
         if Settings.hidesMenuBarIcons { hider.enable(control: statusItem); list.model.hider = hider }
         updateIcon()
         if CommandLine.arguments.contains("--debug-hider-selftest") { hider.selfTest() }
@@ -93,6 +124,12 @@ final class MenuController: NSObject, NSMenuDelegate {
         glyphClicked(anchoredTo: frame, secondary: event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true)
     }
 
+    /// С macOS 27 спрятанные значки из «Универсального доступа» пропадают: запоминаем их, пока они показаны.
+    private func rememberShownItems() {
+        guard !MenuBarLayout.hasItemWindows, hider.isEnabled, !hider.isCollapsed else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.list.model.refresh() }
+    }
+
     /// `frame` — где стоит знак: под ним открывается панель.
     private func glyphClicked(anchoredTo frame: NSRect, secondary: Bool) {
         if secondary {
@@ -123,8 +160,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         alert.messageText = "Левее знака topbar нет значков"
         alert.informativeText = "Прячется всё, что стоит левее знака topbar, а сейчас там пусто. Зажмите ⌘ и перетащите знак topbar правее значков, которые хотите прятать."
         alert.addButton(withTitle: "Понятно")
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        Dialog.show(alert)
     }
 
     private func showSafetyAlert() {
@@ -132,8 +168,15 @@ final class MenuController: NSObject, NSMenuDelegate {
         alert.messageText = "Значки возвращены на место"
         alert.informativeText = "Знак topbar оказался там, где система не может его показать, и спрятался бы вместе с остальными. Освободите место в строке меню (закройте лишние значки) или перетащите знак topbar с зажатым ⌘ правее."
         alert.addButton(withTitle: "Понятно")
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        Dialog.show(alert)
+    }
+
+    private func showDividerAlert() {
+        let alert = NSAlert()
+        alert.messageText = "Черта стоит правее знака topbar"
+        alert.informativeText = "Прячется всё левее черты, вместе с ней спрятался бы и знак. Зажмите ⌘ и перетащите черту «|» левее знака."
+        alert.addButton(withTitle: "Понятно")
+        Dialog.show(alert)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -143,6 +186,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             menu.addItem(item("Обновить до \(version)…", #selector(checkForUpdates)))
             menu.addItem(.separator())
         }
+        menu.addItem(item("Открыть topbar…", #selector(openWindow), key: ","))
         menu.addItem(item("Настройка и подсказки…", #selector(openSetupGuide)))
         menu.addItem(.separator())
         let status = NSMenuItem(title: "Хуки Claude Code: \(hooks.statusText())", action: nil, keyEquivalent: "")
@@ -163,6 +207,12 @@ final class MenuController: NSObject, NSMenuDelegate {
         let hiding = item("Сворачивать значки меню", #selector(toggleHiding))
         hiding.state = hider.isEnabled ? .on : .off
         menu.addItem(hiding)
+        if let dock {
+            let own = item("Свой Dock", #selector(toggleDock))
+            own.state = dock.isEnabled ? .on : .off
+            menu.addItem(own)
+            menu.addItem(item("Настроить Dock…", #selector(openDockSettings)))
+        }
         menu.addItem(.separator())
         let login = item("Запускать при входе", #selector(toggleLogin))
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -218,6 +268,28 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
     @objc func quit() { NSApp.terminate(nil) }
 
+    @objc func toggleDock() {
+        guard let dock else { return }
+        useOwnDock(!dock.isEnabled)
+    }
+
+    /// Первое включение объясняем окном; дальше переключатель срабатывает сразу.
+    func useOwnDock(_ own: Bool) {
+        guard let dock, own != dock.isEnabled else { return }
+        if own, !dock.hasBeenUsed {
+            list.hide()
+            let alert = NSAlert()
+            alert.messageText = "Включить свой Dock?"
+            alert.informativeText = "Системный Dock спрячется (если стоял внизу — уйдёт на левый край), вместо него topbar покажет свой — он выезжает, когда мышь у нижнего края. Выключение или выход из topbar вернут всё как было."
+            alert.addButton(withTitle: "Включить")
+            alert.addButton(withTitle: "Отмена")
+            return Dialog.show(alert) { if $0 == .alertFirstButtonReturn { dock.setEnabled(true) } }
+        }
+        dock.setEnabled(own)
+    }
+
+    @objc func openDockSettings() { dock?.showSettings() }
+
     @objc func toggleLogin() {
         do {
             if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
@@ -225,7 +297,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             let alert = NSAlert()
             alert.messageText = "Не удалось изменить автозапуск"
             alert.informativeText = "\(error.localizedDescription)\nПриложение должно лежать в «Программах» или «Программах» пользователя."
-            alert.runModal()
+            Dialog.show(alert)
         }
     }
 }
@@ -261,13 +333,14 @@ final class HooksController {
         if HookInstaller.willReformat(old) {
             text = "ВНИМАНИЕ: файл будет переформатирован — ключи отсортируются, отступы станут единообразными.\n\n" + text
         }
-        guard confirm(title: "Вписать хуки в \(settingsPath)?", details: text, button: "Вписать хуки") else { return }
-        do {
-            try copyBridge(from: bridge)
-            try FileManager.default.createDirectory(atPath: (settingsPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-            try SettingsFile.write(new, to: settingsPath)
-        } catch {
-            alert("Не удалось записать хуки", error.localizedDescription)
+        confirm(title: "Вписать хуки в \(settingsPath)?", details: text, button: "Вписать хуки") { [self] in
+            do {
+                try copyBridge(from: bridge)
+                try FileManager.default.createDirectory(atPath: (settingsPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                try SettingsFile.write(new, to: settingsPath)
+            } catch {
+                alert("Не удалось записать хуки", error.localizedDescription)
+            }
         }
     }
 
@@ -279,15 +352,53 @@ final class HooksController {
             let new = try HookInstaller.remove(from: old)
             var text = HookInstaller.diff(old: old, new: new)
             if HookInstaller.willReformat(old) { text = "ВНИМАНИЕ: файл будет переформатирован.\n\n" + text }
-            guard confirm(title: "Убрать хуки topbar из \(settingsPath)?", details: text, button: "Убрать хуки") else { return }
-            try SettingsFile.write(new, to: settingsPath)
+            confirm(title: "Убрать хуки topbar из \(settingsPath)?", details: text, button: "Убрать хуки") { [self] in
+                do { try SettingsFile.write(new, to: settingsPath) } catch { alert("Не удалось убрать хуки", error.localizedDescription) }
+            }
         } catch {
             alert("Не удалось убрать хуки", error.localizedDescription)
         }
     }
 
-    private func copyBridge(from source: URL) throws {
-        let target = Paths.bridgeInstallPath
+    var isUsageOn: Bool { StatusLineInstaller.isInstalled(in: SettingsFile.read(settingsPath)) }
+
+    /// Лимиты на острове: мост встаёт перед строкой статуса Claude Code, прежняя команда остаётся и получает тот же вход.
+    func setUsage(_ on: Bool) {
+        guard let bridge = bundledBridge, FileManager.default.isExecutableFile(atPath: bridge.path) else {
+            return alert("Не найден мост хука", "Файл topbar-hook должен лежать рядом с приложением.")
+        }
+        let old = SettingsFile.read(settingsPath)
+        do {
+            let new: Data
+            if on {
+                new = try StatusLineInstaller.install(into: old, bridgePath: Paths.statusLineBridgePath)
+            } else {
+                guard let old else { return }
+                new = try StatusLineInstaller.remove(from: old)
+            }
+            var text = HookInstaller.diff(old: old, new: new)
+            if HookInstaller.willReformat(old) { text = "ВНИМАНИЕ: файл будет переформатирован.\n\n" + text }
+            let title = on ? "Показывать лимиты Claude на острове?" : "Убрать лимиты Claude с острова?"
+            confirm(title: title, details: text, button: on ? "Подключить" : "Отключить") { [self] in
+                do {
+                    if on { try copyBridge(from: bridge, to: Paths.statusLineBridgePath) }
+                    try FileManager.default.createDirectory(atPath: (settingsPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                    try SettingsFile.write(new, to: settingsPath)
+                    if !on { try? FileManager.default.removeItem(atPath: Paths.usagePath) }
+                } catch {
+                    usageFailed(error)
+                }
+            }
+        } catch {
+            usageFailed(error)
+        }
+    }
+
+    private func usageFailed(_ error: Error) {
+        alert("Не удалось изменить настройки Claude Code", "\(error.localizedDescription) Ничего не изменено.")
+    }
+
+    private func copyBridge(from source: URL, to target: String = Paths.bridgeInstallPath) throws {
         let fm = FileManager.default
         try fm.createDirectory(atPath: (target as NSString).deletingLastPathComponent,
                                withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -296,7 +407,7 @@ final class HooksController {
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target)
     }
 
-    private func confirm(title: String, details: String, button: String) -> Bool {
+    private func confirm(title: String, details: String, button: String, then: @escaping @MainActor () -> Void) {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = "Изменения в файле (+ добавится, − уберётся):"
@@ -310,15 +421,13 @@ final class HooksController {
         alert.accessoryView = scroll
         alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Отмена")
-        NSApp.activate(ignoringOtherApps: true)
-        return alert.runModal() == .alertFirstButtonReturn
+        Dialog.show(alert) { if $0 == .alertFirstButtonReturn { then() } }
     }
 
     private func alert(_ title: String, _ text: String) {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = text
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        Dialog.show(alert)
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Где значок строки меню сейчас относительно экрана.
-public enum MenuItemVisibility: String, Sendable {
+public enum MenuItemVisibility: String, Codable, Sendable {
     case visible      // справа от выреза, на экране
     case underNotch   // система не поместила его правее выреза — под вырезом, не показывается
     case pushedOff    // за краем экрана (спрятан кнопкой сворачивания)
@@ -15,7 +15,7 @@ public enum MenuItemVisibility: String, Sendable {
 }
 
 /// Значок приложения или системы в строке меню (то, что нашлось через «Универсальный доступ»).
-public struct MenuBarEntry: Equatable, Sendable, Identifiable {
+public struct MenuBarEntry: Codable, Equatable, Sendable, Identifiable {
     public var id: String           // стабильный ключ: приложение + идентификатор или номер значка
     public var appName: String
     public var bundleId: String

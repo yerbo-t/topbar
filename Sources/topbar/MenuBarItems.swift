@@ -32,13 +32,16 @@ enum MenuBarItemsProvider {
     /// Нажать значок (открывает его меню). false — система не дала: значок сейчас не показан или строка меню спрятана.
     static func press(id: String) -> Bool {
         guard let (bundleId, index) = split(id),
-              let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleId }),
-              let children = extrasChildren(of: app) else { return false }
+              let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleId }) else { return false }
+        // С macOS 27, пока строка спрятана полноэкранным окном, приложение своих значков не отдаёт: нажимаем через процесс строки.
+        guard let children = extrasChildren(of: app), !children.isEmpty else {
+            return !MenuBarLayout.hasItemWindows && MenuBarLayout.pressThroughMenuBarAgent(pid: app.processIdentifier, index: index ?? 0)
+        }
         // Ключ может быть и идентификатором значка, а не номером: ищем по обоим.
         let target = children.first(where: { attribute($0, "AXIdentifier") as? String == String(id.dropFirst(bundleId.count + 1)) })
             ?? (index.flatMap { $0 < children.count ? children[$0] : nil })
         guard let element = target else { return false }
-        return AXUIElementPerformAction(element, kAXPressAction as CFString) == .success
+        return MenuBarLayout.press(element)
     }
 
     // MARK: внутреннее

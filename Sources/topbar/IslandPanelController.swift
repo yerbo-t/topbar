@@ -42,6 +42,19 @@ final class IslandPanelController {
         RunLoop.main.add(timer, forMode: .common)
         spaceTimer = timer
         watchOutsideClicks()
+        // macOS 27: значки спрятали или вернули — правое ухо перемеряем сразу, иначе до трёх секунд оно лежит поверх
+        // вернувшихся. Строка перестраивается не мгновенно, поэтому несколько раз.
+        toggleObserver = NotificationCenter.default.addObserver(forName: MenuBarHider.didToggle, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard !MenuBarLayout.hasItemWindows else { return }
+                for delay in [0.15, 0.4, 1.2] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                        guard let self, self.model.mode == .collapsed else { return }
+                        if self.model.refreshMenuBarSpace(force: true, immediate: true) { self.layout() }
+                    }
+                }
+            }
+        }
         // Другое приложение — другие меню слева от выреза: место перемеряем сразу, не дожидаясь таймера (к этому уведомлению
         // строка меню уже принадлежит новому приложению). Значки справа от смены приложения не меняются и тут не меряются.
         // Тяжёлое приложение (Zoom) в момент перехода меню не отдаёт — тогда уши остались бы от прежнего, пока таймер
@@ -65,6 +78,7 @@ final class IslandPanelController {
 
     private var spaceTimer: Timer?
     private var activationObserver: NSObjectProtocol?
+    private var toggleObserver: NSObjectProtocol?
     private var clickMonitors: [Any] = []
 
     /// Клик мимо острова сворачивает раскрытый список. Карточки (вопрос, разрешение) не трогаем: на них надо ответить, и
@@ -131,7 +145,10 @@ final class IslandPanelController {
         }
 
         let old = panel.frame
-        if reduceMotion || (old.size == target.size && old.origin == target.origin) {
+        // Окно на месте — ещё не значит, что фигура на месте: пока список сворачивается, окно остаётся большим, и повторное
+        // раскрытие совпадает с ним. Прыжок фигуры без пружины посреди прежней анимации SwiftUI не показывает: чёрное сжимается
+        // дальше, а подвал списка рисуется без подложки или остров застревает свёрнутым.
+        if reduceMotion || (old == target && model.shape == shapeTarget) {
             panel.setFrame(target, display: true)
             model.shape = shapeTarget
             return

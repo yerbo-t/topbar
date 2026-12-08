@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>topbar: три вида Dock на выбор</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0b0b0e; color: #f4f4f6; font: 15px/1.5 -apple-system, system-ui, sans-serif; padding: 32px; }
+  h1 { font-size: 26px; line-height: 1.2; }
+  h2 { font-size: 19px; margin-bottom: 4px; }
+  p { color: #a9abb5; max-width: 62ch; }
+  section { margin-top: 40px; }
+  .desk { margin-top: 14px; border-radius: 18px; padding: 24px; overflow-x: auto;
+          background: linear-gradient(120deg, #24407a, #6a3f7d 55%, #b4655a); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .dock { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 24px; flex: none; }
+  .icon { width: 56px; height: 56px; border-radius: 13px; flex: none; }
+  .i1 { background: linear-gradient(#4aa8ff, #1b6ae0); } .i2 { background: linear-gradient(#4a4b52, #1d1e22); } .i3 { background: linear-gradient(#ffd34d, #f09a1a); }
+  .w { height: 56px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 11px; white-space: nowrap; line-height: 1.25; }
+  .w small { display: block; font-size: 11px; opacity: .72; }
+  .w b { display: block; font-size: 12.5px; font-weight: 600; }
+  .art { width: 56px; height: 56px; margin-left: -11px; border-radius: 13px; background: radial-gradient(circle at 30% 30%, #ff9a76, #7b2d8e 70%); }
+  .date { width: 56px; justify-content: center; flex-direction: column; gap: 0; padding: 0; }
+  .date small { font-size: 10px; font-weight: 700; opacity: 1; color: #ff8d88; }
+  .date b { font-size: 25px; font-weight: 500; }
+  .bar { width: 3px; height: 30px; border-radius: 2px; background: #34c759; }
+  .digits { font: 600 22px/1 ui-monospace, "SF Mono", monospace; }
+  .pop { width: 250px; padding: 14px; border-radius: 18px; flex: none; }
+  .pop h3 { font-size: 11px; font-weight: 600; opacity: .65; margin-bottom: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .grid span, .go { display: block; text-align: center; padding: 7px 0; border-radius: 10px; font-weight: 600; font-size: 13px; }
+  .go { margin-top: 10px; }
+  .usage { display: flex; gap: 18px; padding: 8px 18px; border-radius: 0 0 18px 18px; background: #000; font-size: 11.5px; flex: none; }
+  .meter { display: inline-block; width: 70px; height: 4px; border-radius: 2px; background: #2a2b31; vertical-align: middle; margin: 0 6px; }
+  .meter i { display: block; height: 4px; border-radius: 2px; }
+
+  /* А — стекло */
+  .a .dock, .a .pop { background: rgba(18, 18, 22, .82); backdrop-filter: blur(28px) saturate(1.6); border: 1px solid rgba(255,255,255,.16); }
+  .a .w { background: rgba(255,255,255,.12); border-radius: 14px; }
+  .a .grid span { background: rgba(255,255,255,.13); } .a .go { background: #f4f4f6; color: #000; }
+  .a .meter i { background: #f4f4f6; }
+
+  /* Б — как остров */
+  .b .dock, .b .pop { background: #000; border: 1px solid #23252d; }
+  .b .w { background: #111218; border: 1px solid #23252d; border-radius: 28px; padding: 0 16px; }
+  .b .date { padding: 0; } .b .art { margin-left: -16px; border-radius: 28px; }
+  .b .digits { color: #46c777; } .b .bar { background: #46c777; }
+  .b .date small { color: #46c777; }
+  .b .grid span { background: #1a1b21; border: 1px solid #343642; border-radius: 12px; } .b .go { background: #46c777; color: #04210f; border-radius: 12px; }
+  .b .meter i { background: #46c777; }
+
+  /* В — цвет по содержимому */
+  .c .dock, .c .pop { background: rgba(22, 22, 28, .82); backdrop-filter: blur(28px) saturate(1.6); border: 1px solid rgba(255,255,255,.16); }
+  .c .w { border-radius: 14px; }
+  .c .music { background: linear-gradient(100deg, #8a3a73, #4a2160); }
+  .c .date { background: #f4f4f6; color: #111; } .c .date small { color: #b32318; }
+  .c .timer { background: linear-gradient(#a14d00, #7a3600); }
+  .c .event { background: linear-gradient(#165a2d, #0c3d1d); } .c .event .bar { background: #fff; }
+  .c .grid span { background: rgba(255,165,58,.28); } .c .go { background: #ff8f1f; color: #1b0c00; }
+  .c .meter i { background: #ffa53a; }
+</style>
+</head>
+<body>
+<h1>Три вида на выбор</h1>
+<p><strong>Выбран вид В</strong> (2026-12-03). Одни и те же ячейки: музыка, дата, таймер, событие; под ними окошко таймера и строка лимитов на острове. Значки приложений здесь — заглушки. Выбери букву или смешай («ряд из А, кнопки из Б»).</p>
+
+<section class="a">
+  <h2>А. Стекло</h2>
+  <p>Как сейчас, но все виджеты в одной форме и с одной иерархией текста; кнопки в окошках крупные и свои, а не системные.</p>
+  <div class="desk">
+    <div class="dock">
+      <div class="icon i1"></div><div class="icon i2"></div><div class="icon i3"></div>
+      <div class="w music"><div class="art"></div><div><b>Ночной маршрут</b><small>⏮&nbsp;&nbsp;⏸&nbsp;&nbsp;⏭</small></div></div>
+      <div class="w date"><small>ЧТ</small><b>3</b></div>
+      <div class="w timer"><span class="digits">12:40</span></div>
+      <div class="w event"><span class="bar"></span><div><b>Созвон по проекту</b><small>через 37 мин</small></div></div>
+    </div>
+    <div class="pop"><h3>Минуты</h3><div class="grid"><span>1</span><span>5</span><span>10</span><span>15</span><span>25</span><span>30</span><span>45</span><span>60</span></div><span class="go">Секундомер</span></div>
+    <div class="usage"><span>5 часов<span class="meter"><i style="width:37%"></i></span>37%</span><span>Неделя<span class="meter"><i style="width:83%"></i></span>83%</span></div>
+  </div>
+</section>
+
+<section class="b">
+  <h2>Б. Как остров</h2>
+  <p>Dock продолжает чёрный остров из выреза: круглые капсулы, зелёный акцент, цифры моноширинные. Вся программа выглядит одной вещью, но стекла нет.</p>
+  <div class="desk">
+    <div class="dock">
+      <div class="icon i1"></div><div class="icon i2"></div><div class="icon i3"></div>
+      <div class="w music"><div class="art"></div><div><b>Ночной маршрут</b><small>⏮&nbsp;&nbsp;⏸&nbsp;&nbsp;⏭</small></div></div>
+      <div class="w date"><small>ЧТ</small><b>3</b></div>
+      <div class="w timer"><span class="digits">12:40</span></div>
+      <div class="w event"><span class="bar"></span><div><b>Созвон по проекту</b><small>через 37 мин</small></div></div>
+    </div>
+    <div class="pop"><h3>Минуты</h3><div class="grid"><span>1</span><span>5</span><span>10</span><span>15</span><span>25</span><span>30</span><span>45</span><span>60</span></div><span class="go">Секундомер</span></div>
+    <div class="usage"><span>5 часов<span class="meter"><i style="width:37%"></i></span>37%</span><span>Неделя<span class="meter"><i style="width:83%"></i></span>83%</span></div>
+  </div>
+</section>
+
+<section class="c">
+  <h2>В. Цвет по содержимому</h2>
+  <p>Каждый виджет окрашен по смыслу: музыка по обложке, событие по цвету календаря, таймер оранжевый. Ближе к Dockspace: заметнее, но пестрее.</p>
+  <div class="desk">
+    <div class="dock">
+      <div class="icon i1"></div><div class="icon i2"></div><div class="icon i3"></div>
+      <div class="w music"><div class="art"></div><div><b>Ночной маршрут</b><small>⏮&nbsp;&nbsp;⏸&nbsp;&nbsp;⏭</small></div></div>
+      <div class="w date"><small>ЧТ</small><b>3</b></div>
+      <div class="w timer"><span class="digits">12:40</span></div>
+      <div class="w event"><span class="bar"></span><div><b>Созвон по проекту</b><small>через 37 мин</small></div></div>
+    </div>
+    <div class="pop"><h3>Минуты</h3><div class="grid"><span>1</span><span>5</span><span>10</span><span>15</span><span>25</span><span>30</span><span>45</span><span>60</span></div><span class="go">Секундомер</span></div>
+    <div class="usage"><span>5 часов<span class="meter"><i style="width:37%"></i></span>37%</span><span>Неделя<span class="meter"><i style="width:83%"></i></span>83%</span></div>
+  </div>
+</section>
+</body>
+</html>

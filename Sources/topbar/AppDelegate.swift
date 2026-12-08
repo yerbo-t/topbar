@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: IslandViewModel!
     private var panel: IslandPanelController!
     private var menu: MenuController!
+    private var dock: DockController!
     private let system = SystemState()
     private let updater = AppUpdater()
     private let telemetry = Telemetry()
@@ -35,6 +36,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         model.startPlayerIfEnabled()
+        // Пробный показ: системный Dock не трогается, закреплённое берётся из переданного файла настроек Dock.
+        if let i = CommandLine.arguments.firstIndex(of: "--debug-dock-preview"), i + 1 < CommandLine.arguments.count {
+            dock = DockController(island: model, isPreview: true)
+            let prefs = NSDictionary(contentsOfFile: CommandLine.arguments[i + 1]) as? [String: Any] ?? [:]
+            dock.startPreview(prefs, arguments: CommandLine.arguments)
+        } else {
+            dock = DockController(island: model)
+            dock.launch()
+        }
+        menu.dock = dock
+        if let i = CommandLine.arguments.firstIndex(of: "--debug-open-window"), i + 1 < CommandLine.arguments.count {
+            let section = AppSection(rawValue: CommandLine.arguments[i + 1])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.menu.showWindow(section) }
+        }
         if !CommandLine.arguments.contains("--skip-onboarding") || CommandLine.arguments.contains("--debug-updater") { updater.start() }
         if CommandLine.arguments.contains("--debug-ping") { telemetry.pingIfNeeded() }
         if CommandLine.arguments.contains("--debug-feedback") {
@@ -90,7 +105,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func applicationWillTerminate(_ notification: Notification) { hub?.stop(); model?.player.stop() }
+    /// Запуск уже работающего topbar (из Finder, Spotlight, Dock) открывает окно программы.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        menu?.showWindow(nil)
+        return false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { dock?.tiles.stop(); dock?.shutdown(); hub?.stop(); model?.player.stop() }
 
     private func fatal(_ title: String, _ text: String) {
         let alert = NSAlert()

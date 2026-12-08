@@ -54,4 +54,42 @@ final class PusherPlacementTests: XCTestCase {
     func testExpandedDividerWithAGapButNoIconsBetweenIsStillRepaired() {
         XCTAssertTrue(PusherPlacement.needsRepairWhenExpanded(gap: 30, strayIcons: 0, repairedStrayCount: 0))
     }
+
+    func testDividerRightOfTheGlyphWouldHideTheGlyph() {
+        XCTAssertTrue(PusherPlacement.isRightOfControl(pusherMinX: 1187, controlMaxX: 1187))
+    }
+
+    func testDividerLeftOfTheGlyphWithIconsBetweenIsFineToCollapse() {
+        // как после обновления до macOS 27: между чертой и знаком два чужих значка
+        XCTAssertFalse(PusherPlacement.isRightOfControl(pusherMinX: 1067, controlMaxX: 1187))
+    }
+
+    func testDividerStackedOnTheGlyphIsNotCountedAsRightOfIt() {
+        // строка переполнена: система кладёт оба значка в одно место у «
+        XCTAssertFalse(PusherPlacement.isRightOfControl(pusherMinX: 856, controlMaxX: 894))
+    }
+
+    private let notched = PusherPlacement.Screen(width: 1512, rightOfNotch: 663.5)
+
+    func testHiddenLengthBeforeMacOS27IsHugeSoTheSystemDropsEverything() {
+        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 26, screens: [notched]), 10000)
+    }
+
+    func testHiddenLengthOnMacOS27CoversTheAreaRightOfTheNotch() {
+        // шире свободного места — значки уходят в «; уже половины экрана (756) — система значок раскладывает
+        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 27, screens: [notched]), 663)
+    }
+
+    func testHiddenLengthOnMacOS27WithoutNotchStaysWithinHalfOfTheScreen() {
+        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 27, screens: [.init(width: 1920, rightOfNotch: nil)]), 920)
+    }
+
+    func testHiddenLengthOnMacOS27SuitsTheMostDemandingScreen() {
+        // длина у значка одна на все экраны: слишком широкую не примет самый узкий
+        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 27, screens: [.init(width: 2560, rightOfNotch: nil), notched]), 663)
+    }
+
+    func testHiddenLengthOnMacOS27WithoutScreensIsHuge() {
+        XCTAssertEqual(PusherPlacement.hiddenLength(osMajor: 27, screens: []), 10000)
+    }
 }

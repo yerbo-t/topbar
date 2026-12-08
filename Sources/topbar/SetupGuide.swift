@@ -83,6 +83,7 @@ final class SetupGuideController {
             win.titlebarAppearsTransparent = true
             win.isMovableByWindowBackground = true
             win.isReleasedWhenClosed = false
+            win.identifier = Dialog.hostId
             win.appearance = NSAppearance(named: .darkAqua)
             win.backgroundColor = NSColor(red: 0.043, green: 0.043, blue: 0.055, alpha: 1)
             win.contentView = host
@@ -133,7 +134,9 @@ struct SetupGuideView: View {
                     infoStep(title: "Найдите знак topbar в строке меню",
                              symbol: "rectangle.topthird.inset.filled",
                              lines: ["Клик по знаку прячет значки левее него и возвращает их обратно. Сами по себе значки не прячутся.",
-                                     "Чтобы часть значков осталась на виду, зажмите ⌘ и перетащите знак левее них.",
+                                     MenuBarLayout.hasItemWindows
+                                         ? "Чтобы часть значков осталась на виду, зажмите ⌘ и перетащите знак левее них."
+                                         : "Чтобы значок остался на виду, зажмите ⌘ и перетащите его правее знака topbar. Черта «|» сама встаёт рядом со знаком (нужен «Универсальный доступ»).",
                                      "Знака не видно? В строке меню на экранах с вырезом тесно: закройте лишние значки или перетащите знак правее."])
                     infoStep(title: "Как пользоваться",
                              symbol: "hand.tap",

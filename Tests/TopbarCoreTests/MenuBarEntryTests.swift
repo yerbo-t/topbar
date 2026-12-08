@@ -116,3 +116,43 @@ final class MenuBarEntryTests: XCTestCase {
         XCTAssertNil(entry("a", x: 1, label: "Claude", app: "Claude").subtitle, "подпись совпала с именем — не дублируем")
     }
 }
+
+/// С macOS 27 спрятанные значки из «Универсального доступа» пропадают: список помнит увиденное раньше.
+final class MenuBarMemoryTests: XCTestCase {
+    private func entry(_ app: String, _ index: Int = 0, visibility: MenuItemVisibility = .visible) -> MenuBarEntry {
+        MenuBarEntry(id: "\(app)#\(index)", appName: app, bundleId: app, label: "", minX: 1000, width: 24, visibility: visibility)
+    }
+
+    func testHiddenIconsStayInTheListAsPushedOffWhileCollapsed() {
+        let result = MenuBarMemory.merge(found: [entry("b")], remembered: [entry("a"), entry("b")], isCollapsed: true, running: ["a", "b"])
+        XCTAssertEqual(result.shown, [entry("b"), entry("a", visibility: .pushedOff)])
+    }
+
+    func testCollapsedSnapshotDoesNotForgetHiddenIcons() {
+        let result = MenuBarMemory.merge(found: [entry("b")], remembered: [entry("a"), entry("b")], isCollapsed: true, running: ["a", "b"])
+        XCTAssertEqual(result.remembered, [entry("a"), entry("b")])
+    }
+
+    func testIconOfAQuitAppIsNotShown() {
+        let result = MenuBarMemory.merge(found: [], remembered: [entry("a")], isCollapsed: true, running: [])
+        XCTAssertEqual(result.shown, [])
+    }
+
+    func testExpandedSnapshotReplacesTheMemory() {
+        let result = MenuBarMemory.merge(found: [entry("b")], remembered: [entry("a")], isCollapsed: false, running: ["a", "b"])
+        XCTAssertEqual(result.shown, [entry("b")])
+        XCTAssertEqual(result.remembered, [entry("b")])
+    }
+
+    func testEmptySnapshotKeepsTheMemory() {
+        // строка меню спрятана полноэкранным окном: приложения не отдают ни одного значка
+        let result = MenuBarMemory.merge(found: [], remembered: [entry("a")], isCollapsed: false, running: ["a"])
+        XCTAssertEqual(result.shown, [entry("a", visibility: .pushedOff)])
+        XCTAssertEqual(result.remembered, [entry("a")])
+    }
+
+    func testSecondIconOfAnAppSplitByTheDividerIsKept() {
+        let result = MenuBarMemory.merge(found: [entry("a", 1)], remembered: [entry("a", 0), entry("a", 1)], isCollapsed: true, running: ["a"])
+        XCTAssertEqual(result.shown, [entry("a", 1), entry("a", 0, visibility: .pushedOff)])
+    }
+}

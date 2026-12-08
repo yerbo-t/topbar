@@ -101,12 +101,13 @@ final class Telemetry {
         alert.accessoryView = field
         alert.addButton(withTitle: "Сохранить")
         alert.addButton(withTitle: "Отмена")
-        NSApp.activate(ignoringOtherApps: true)
         alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        defaults.set(UsagePing.cleanName(field.stringValue), forKey: Key.name)
-        defaults.removeObject(forKey: Key.lastSentAt)   // отправить обновлённое имя
-        pingIfNeeded()
+        Dialog.show(alert) { [self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            defaults.set(UsagePing.cleanName(field.stringValue), forKey: Key.name)
+            defaults.removeObject(forKey: Key.lastSentAt)   // отправить обновлённое имя
+            pingIfNeeded()
+        }
     }
 
     /// Что именно уходит (показывается по просьбе человека).
@@ -115,8 +116,7 @@ final class Telemetry {
         alert.messageText = "Что отправляется автору"
         alert.informativeText = currentPing().jsonString() + "\n\nАдрес: \(baseURL?.absoluteString ?? "—")\nСервер дополнительно видит ваш IP-адрес и время."
         alert.addButton(withTitle: "Понятно")
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        Dialog.show(alert)
     }
 
     // MARK: запись «пользуюсь»
@@ -169,13 +169,13 @@ final class Telemetry {
         alert.accessoryView = stack
         alert.addButton(withTitle: "Отправить")
         alert.addButton(withTitle: "Отмена")
-        NSApp.activate(ignoringOtherApps: true)
         alert.window.initialFirstResponder = textView
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        guard let message = Feedback.cleanMessage(textView.string) else { return }
-        let feedback = Feedback(id: installId, name: savedName, contact: Feedback.cleanContact(contact.stringValue),
-                                message: message, version: version, build: build)
-        Task { await send(feedback) }
+        Dialog.show(alert) { [self] response in
+            guard response == .alertFirstButtonReturn, let message = Feedback.cleanMessage(textView.string) else { return }
+            let feedback = Feedback(id: installId, name: savedName, contact: Feedback.cleanContact(contact.stringValue),
+                                    message: message, version: version, build: build)
+            Task { await send(feedback) }
+        }
     }
 
     private func send(_ feedback: Feedback) async {
@@ -192,7 +192,6 @@ final class Telemetry {
         alert.messageText = delivered ? "Спасибо, отзыв отправлен" : "Не удалось отправить отзыв"
         alert.informativeText = delivered ? "" : "Проверьте интернет и попробуйте позже."
         alert.addButton(withTitle: "Понятно")
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        Dialog.show(alert)
     }
 }

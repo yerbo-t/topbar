@@ -175,6 +175,9 @@ struct ListView: View {
     var body: some View {
         VStack(spacing: 0) {
             Spacer().frame(height: (model.geometry?.notchHeight ?? 32) + 6)
+            if let usage = model.usage {
+                UsageRow(usage: usage)
+            }
             let playerSlots = model.presenter.mediaActive ? 1 : 0
             let offset = playerSlots + ((model.icons?.pinnedRow.isEmpty ?? true) ? 0 : 1)
             if model.presenter.mediaActive {

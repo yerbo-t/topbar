@@ -62,6 +62,9 @@ final class IslandViewModel: ObservableObject {
     private(set) var ask = AskDraft()
 
     /// Значки строки меню: из них собирается ряд закреплённых над списком сессий (nil — не подключено).
+    /// Лимиты Claude для верхнего ряда раскрытого острова (nil — не подключены или окна уже обнулились).
+    private(set) var usage: ClaudeUsage?
+    private var usageTask: Task<Void, Never>?
     var icons: MenuBarListModel? {
         didSet {
             iconsObserver = icons?.objectWillChange.sink { [weak self] _ in
@@ -224,6 +227,14 @@ final class IslandViewModel: ObservableObject {
 
     var mediaSourceName: String? { mediaSourceApp?.localizedName }
 
+    /// Для своего Dock: открыть источник музыки, не трогая остров.
+    func activateMediaSource() -> Bool {
+        guard let app = mediaSourceApp else { return false }
+        app.unhide()
+        app.activate()
+        return true
+    }
+
     /// Вывести вперёд приложение-источник музыки и свернуть остров.
     func openMediaSource() {
         guard let app = mediaSourceApp else { return }
@@ -358,7 +369,8 @@ final class IslandViewModel: ObservableObject {
             let rows = CGFloat(presenter.sessions.count)
             let player = presenter.mediaActive ? PlayerView.height : 0
             let pinned = PinnedRowMetrics.height(icons?.pinnedRow ?? [])
-            return CGSize(width: Self.listWidth, height: notchH + 10 + player + pinned + rows * 54 + 44)
+            let limits = usage == nil ? 0 : UsageRow.height
+            return CGSize(width: Self.listWidth, height: notchH + 10 + limits + player + pinned + rows * 54 + 44)
         case .card:
             guard let card = presenter.currentCard else { return .zero }
             let m = CardMetrics.self
@@ -559,6 +571,8 @@ final class IslandViewModel: ObservableObject {
         let before = visibleKey(presenter, labels: labels)
         let opensList = presenter.mode != .list && next.mode == .list
         presenter = next
+        if next.mode == .list { usage = readUsage() }
+        if opensList { watchUsage() }
         if opensList, let icons {
             icons.message = nil
             icons.refreshIfStale()
@@ -580,6 +594,27 @@ final class IslandViewModel: ObservableObject {
         }
     }
 
+    private func readUsage() -> ClaudeUsage? {
+        ClaudeUsage.load(from: Paths.usagePath)?.current(now: Date().timeIntervalSince1970)
+    }
+
+    /// Пока список раскрыт, лимиты перечитываются: строка статуса присылает их по ходу работы.
+    private func watchUsage() {
+        usageTask?.cancel()
+        usageTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                guard let self, !Task.isCancelled, self.presenter.mode == .list else { return }
+                let next = self.readUsage()
+                guard next != self.usage else { continue }
+                self.usage = next
+                self.recomputeLayout()
+                self.objectWillChange.send()
+                self.onLayoutChange?()
+            }
+        }
+    }
+
     /// Всё, что видно на экране в текущем режиме (в свёрнутом виде это только сводка, в списке — строки, на карточке — запрос).
     private func visibleKey(_ p: IslandPresenter, labels: [String: SessionLabel]) -> [String] {
         switch p.mode {
@@ -589,7 +624,7 @@ final class IslandViewModel: ObservableObject {
             return ["collapsed", "\(ears.style)", "\(ears.leftWidth)", "\(ears.rightWidth)", "\(p.mediaActive)"]
                 + p.summaryParts.map { "\($0.status.rawValue):\($0.text)" }
         case .list:
-            return ["list", "\(p.mediaActive)"] + p.sessions.map {
+            return ["list", "\(p.mediaActive)", String(describing: usage)] + p.sessions.map {
                 "\($0.sessionId)|\(String(describing: labels[$0.sessionId]))|\($0.status.rawValue)|\($0.currentAction)|\($0.hostApp ?? "")|\($0.queue.count)"
             }
         case .card(let id):

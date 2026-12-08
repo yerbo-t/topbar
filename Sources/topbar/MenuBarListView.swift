@@ -29,6 +29,7 @@ struct MenuBarListView: View {
                 .padding(.horizontal, 18).padding(.bottom, 10)
                 .accessibilityHint("Прячет значки левее знака topbar или возвращает их")
             }
+            if let dock = model.dock { DockSwitchView(model: model, dock: dock, dockModel: dock.model) }
             if !model.trusted {
                 accessPrompt
             } else if model.entries.isEmpty {
@@ -137,12 +138,69 @@ struct MenuBarListView: View {
                 Button { model.onShowMenu?() } label: { Label("Меню", systemImage: "line.3.horizontal") }
                     .buttonStyle(PillButtonStyle(kind: .neutral, compact: true))
                     .accessibilityHint("Откроет меню приложения: хуки, обновления, автозапуск, выход")
+                Button { model.onShowWindow?() } label: { Label("Настройки", systemImage: "gearshape") }
+                    .buttonStyle(PillButtonStyle(kind: .neutral, compact: true))
+                    .accessibilityHint("Откроет окно программы: Dock, значки сверху, остров")
                 Spacer(minLength: 0)
                 Button { model.onClose?() } label: { Label("Закрыть", systemImage: "xmark") }
                     .buttonStyle(PillButtonStyle(kind: .neutral, compact: true))
             }
         }
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 14)
+    }
+}
+
+/// «Dock: системный | свой», а при своём — профиль и «Настроить».
+struct DockSwitchView: View {
+    @ObservedObject var model: MenuBarListModel
+    let dock: DockController
+    @ObservedObject var dockModel: DockModel
+    static func height(isOwn: Bool) -> CGFloat { isOwn ? 76 : 40 }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            DockSwitch(isOwn: dock.isEnabled, systemTitle: "Системный Dock", ownTitle: "Свой Dock") { model.onSwitchDock?($0) }
+            if dock.isEnabled {
+                HStack(spacing: 8) {
+                    Picker("Профиль", selection: Binding(get: { dockModel.book.activeId }, set: { dockModel.selectProfile($0) })) {
+                        ForEach(dockModel.book.profiles) { Text($0.name).tag($0.id) }
+                    }
+                    Button("Настроить…") { model.onClose?(); dock.showSettings() }
+                        .buttonStyle(PillButtonStyle(kind: .neutral, compact: true))
+                }
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .padding(.horizontal, 18)
+        .frame(height: Self.height(isOwn: dock.isEnabled), alignment: .top)
+    }
+}
+
+/// Две кнопки вместо системного переключателя: нажатие `Picker` через «Универсальный доступ» значение не меняло,
+/// а кнопки работают одинаково мышью, VoiceOver и в проверке.
+struct DockSwitch: View {
+    let isOwn: Bool
+    let systemTitle: String
+    let ownTitle: String
+    let action: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            segment(systemTitle, own: false)
+            segment(ownTitle, own: true)
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.08)))
+    }
+
+    private func segment(_ title: String, own: Bool) -> some View {
+        Button { action(own) } label: {
+            Text(title).font(.system(size: 12, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 7).fill(isOwn == own ? Color.white.opacity(0.22) : .clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOwn == own ? .isSelected : [])
     }
 }
 

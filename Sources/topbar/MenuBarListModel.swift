@@ -21,6 +21,15 @@ final class MenuBarListModel: ObservableObject {
     /// Показать меню приложения (кнопка «Меню» в подвале).
     var onShowMenu: (() -> Void)?
     var onClose: (() -> Void)?
+    /// Переключатель «системный ↔ свой Dock» и выбор профиля в панели.
+    var dock: DockController?
+    var onSwitchDock: ((Bool) -> Void)?
+    var onShowWindow: (() -> Void)?
+
+    func dockChanged() {
+        objectWillChange.send()
+        onResize?()
+    }
     private var refreshedAt = Date.distantPast
     /// Есть новая версия приложения (nil — нет) и что сделать по кнопке «Обновить».
     @Published var updateVersion: String?
@@ -30,6 +39,10 @@ final class MenuBarListModel: ObservableObject {
     private static let hiddenKey = "menuBarEyeHidden"
     private static let usedKey = "menuBarLastUsed"
     private static let knownAppsKey = "menuBarKnownApps"
+    private static let rememberedKey = "menuBarRemembered"
+    /// Значки, увиденные развёрнутыми: с macOS 27 спрятанные система не отдаёт (`MenuBarMemory`).
+    private var remembered: [MenuBarEntry] = UserDefaults.standard.data(forKey: MenuBarListModel.rememberedKey)
+        .flatMap { try? JSONDecoder().decode([MenuBarEntry].self, from: $0) } ?? []
     private var activationObserver: NSObjectProtocol?
     /// Приложения, у которых когда-либо находился значок: только их активность учитывается для порядка по недавности.
     private var knownApps: Set<String>
@@ -61,7 +74,11 @@ final class MenuBarListModel: ObservableObject {
 
     var sections: MenuBarSections { MenuBarOrdering.sections(entries, prefs: prefs) }
     /// Закреплённые значки для ряда на острове (без доступа к строке меню значков нет — ряда тоже).
-    var pinnedRow: [MenuBarEntry] { trusted ? MenuBarOrdering.pinnedRow(entries, prefs: prefs) : [] }
+    var pinnedRow: [MenuBarEntry] { trusted && Settings.showsPinnedRow ? MenuBarOrdering.pinnedRow(entries, prefs: prefs) : [] }
+    func setShowsPinnedRow(_ on: Bool) {
+        Settings.showsPinnedRow = on
+        objectWillChange.send()
+    }
     /// В строке меню этих значков сейчас не видно (под вырезом или спрятаны кнопкой сворачивания).
     var notVisibleCount: Int { entries.filter { $0.visibility != .visible }.count }
 
@@ -92,6 +109,7 @@ final class MenuBarListModel: ObservableObject {
             return
         }
         loading = true
+        let wasCollapsed = hider?.isCollapsed ?? false
         let notchRight = Double(geometry.screen.frame.midX + geometry.notchWidth / 2)
         let screenMinX = Double(geometry.screen.frame.minX)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -101,10 +119,11 @@ final class MenuBarListModel: ObservableObject {
                     guard let self else { return }
                     // В списке только значки обычных приложений. Свои (знак topbar) и системные (часы, батарея, Wi-Fi, «Пункт
                     // управления», раскладка, пароли Apple) не показываем: прятать их нельзя, а в списке они только путали бы.
-                    self.entries = found.filter { $0.width > 0 && !Self.isSystemOrOwn($0.bundleId) }
+                    let own = found.filter { $0.width > 0 && !Self.isSystemOrOwn($0.bundleId) }
+                    self.entries = self.withRemembered(own, wasCollapsed: wasCollapsed)
                     self.knownApps.formUnion(found.map(\.bundleId))
                     UserDefaults.standard.set(Array(self.knownApps), forKey: Self.knownAppsKey)
-                    for entry in found where self.icons[entry.bundleId] == nil {
+                    for entry in found + self.entries where self.icons[entry.bundleId] == nil {
                         self.icons[entry.bundleId] = NSRunningApplication.runningApplications(withBundleIdentifier: entry.bundleId).first?.icon
                     }
                     self.loading = false
@@ -112,6 +131,19 @@ final class MenuBarListModel: ObservableObject {
                 }
             }
         }
+    }
+
+    private func withRemembered(_ found: [MenuBarEntry], wasCollapsed: Bool) -> [MenuBarEntry] {
+        guard !MenuBarLayout.hasItemWindows else { return found }
+        // Свернули или развернули, пока шёл опрос, — такой снимок неполный: память по нему не меняем.
+        let isCollapsed = wasCollapsed || (hider?.isCollapsed ?? false)
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        let result = MenuBarMemory.merge(found: found, remembered: remembered, isCollapsed: isCollapsed, running: running)
+        if result.remembered != remembered {
+            remembered = result.remembered
+            UserDefaults.standard.set(try? JSONEncoder().encode(remembered), forKey: Self.rememberedKey)
+        }
+        return result.shown
     }
 
     /// Системный запрос доступа (показывается один раз) и сразу окно настроек: повторно система запрос не показывает.
@@ -168,9 +200,12 @@ final class MenuBarListModel: ObservableObject {
     func press(_ entry: MenuBarEntry, onSuccess: (() -> Void)? = nil) {
         message = nil
         markUsed(entry.id)
-        if entry.visibility == .pushedOff, let hider, hider.isCollapsed { hider.setCollapsed(false) }
+        let wasCollapsed = hider?.isCollapsed ?? false
+        if entry.visibility == .pushedOff, wasCollapsed { hider?.setCollapsed(false) }
         let delay: TimeInterval = entry.visibility == .pushedOff ? 0.6 : 0
-        let id = entry.id, visibility = entry.visibility
+        // С macOS 27 значок к этому моменту уже развёрнут: не нажался он не из-за края экрана, так и объясняем.
+        let id = entry.id
+        let visibility = !MenuBarLayout.hasItemWindows && entry.visibility == .pushedOff ? .visible : entry.visibility
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             DispatchQueue.global(qos: .userInitiated).async {
                 let ok = MenuBarItemsProvider.press(id: id)
