@@ -340,6 +340,9 @@ enum CardMetrics {
     static let beforeActions: CGFloat = 14
     static let actions: CGFloat = 34
     static let bottom: CGFloat = 16
+    /// Ящик команды растёт под всю команду, пока карточка не выше этой доли экрана; дальше команда прокручивается.
+    static let screenShare: CGFloat = 0.6
+    static let minCodeRows = 10
 
     static let questionFont = NSFont.systemFont(ofSize: 13.5, weight: .medium)
     static let purposeFont = NSFont.systemFont(ofSize: 12)
@@ -407,15 +410,7 @@ struct CardView: View {
                         .padding(.top, CardMetrics.purposeGap)
                 }
                 Spacer().frame(height: CardMetrics.beforeCode)
-                ScrollView {
-                    codeText(card.request)
-                        .font(.system(size: 12, design: .monospaced))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                }
-                .padding(CardMetrics.codePad)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Look.codeFill))
-                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Look.codeLine))
+                CodeBlockView(block: model.codeBlock(for: card.request))
                 Spacer().frame(height: CardMetrics.beforeActions)
                 // Как в диалогах macOS: справа ответ, слева действия «не сейчас». Не влезает имя приложения — короче.
                 ViewThatFits(in: .horizontal) {
@@ -476,19 +471,6 @@ struct CardView: View {
                 Button("Разрешить") { model.decide(allow: true) }
                     .buttonStyle(PillButtonStyle(kind: .allow)).fixedSize()
             }
-        }
-    }
-
-    /// Текст запроса: команда как есть; у правки файла строки «-» и «+» подкрашены, чтобы было видно, что уходит и что приходит.
-    private func codeText(_ request: PermissionRequest) -> Text {
-        guard request.toolName == "Edit" || request.toolName == "MultiEdit" else {
-            return Text(request.detail).foregroundColor(Look.code)
-        }
-        let lines = request.detail.split(separator: "\n", omittingEmptySubsequences: false)
-        return lines.enumerated().reduce(Text("")) { text, item in
-            let line = String(item.element)
-            let color = line.hasPrefix("- ") ? Look.removed : line.hasPrefix("+ ") ? Look.added : Look.muted
-            return text + Text((item.offset == 0 ? "" : "\n") + line).foregroundColor(color)
         }
     }
 }
