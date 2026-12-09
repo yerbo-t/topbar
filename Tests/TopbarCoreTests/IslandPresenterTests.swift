@@ -296,4 +296,31 @@ final class IslandPresenterTests: XCTestCase {
         XCTAssertFalse(EarLayout.make(chips: [chip(.working, 1, "работает")], availableRight: nil, measure: fixedMeasure).showsMedia)
         XCTAssertFalse(EarLayout.make(chips: [], availableRight: nil, withMedia: true, measure: fixedMeasure).showsMedia)
     }
+
+    // MARK: режим «не спать с закрытой крышкой»
+
+    func testIslandStaysWhileKeepingAwakeWithNoSessions() {
+        var p = IslandPresenter()
+        p.setKeepingAwake(true)
+        XCTAssertEqual(p.mode, .collapsed, "режим включён — остров виден и без сессий: по нему видно, что Mac не уснёт")
+        p.setList(open: true)
+        XCTAssertEqual(p.mode, .list, "список открывается и без сессий: в его подвале кнопка, которой режим выключают")
+    }
+
+    func testIslandHidesWhenKeepingAwakeIsTurnedOff() {
+        var p = IslandPresenter()
+        p.setKeepingAwake(true)
+        p.setList(open: true)
+        p.setKeepingAwake(false)
+        XCTAssertEqual(p.mode, .hidden)
+        XCTAssertFalse(p.listOpen, "спрятанный остров не должен вернуться уже раскрытым")
+    }
+
+    func testListStaysOpenWhenLastSessionEndsWhileKeepingAwake() {
+        var p = IslandPresenter()
+        p.setKeepingAwake(true)
+        p.setList(open: true)
+        p.update(sessions: [])
+        XCTAssertEqual(p.mode, .list)
+    }
 }
