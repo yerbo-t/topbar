@@ -31,8 +31,7 @@ final class LidAwake {
         guard isOn else { return }
         timer?.invalidate()
         timer = nil
-        // Сон выключен ещё и через `pmset disablesleep` — тогда запрет не наш, и снимать его нельзя.
-        if !isSleepDisabledBySystem { _ = send(disablesSleep: false) }
+        _ = send(disablesSleep: false)
     }
 
     private func open() -> Bool {
@@ -46,12 +45,5 @@ final class LidAwake {
     private func send(disablesSleep: Bool) -> Bool {
         var input: [UInt64] = [disablesSleep ? 1 : 0]
         return IOConnectCallScalarMethod(connection, Self.setClamshellSleepState, &input, 1, nil, nil) == KERN_SUCCESS
-    }
-
-    private var isSleepDisabledBySystem: Bool {
-        let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
-        guard root != 0 else { return false }
-        defer { IOObjectRelease(root) }
-        return IORegistryEntryCreateCFProperty(root, "SleepDisabled" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool ?? false
     }
 }
