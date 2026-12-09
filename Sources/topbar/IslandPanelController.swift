@@ -108,11 +108,15 @@ final class IslandPanelController {
         settleWork?.cancel()
         guard let geometry = model.geometry, model.mode != .hidden else {
             // Экран с вырезом на миг пропадает из списка при переходе между столами: остров сразу не прячем, а проверяем снова.
-            if model.geometry == nil, model.mode != .hidden, panel.isVisible {
+            // Спрятанного острова это касается так же: без повторной проверки первая сессия или карточка не появились бы
+            // до следующего события.
+            if model.geometry == nil, model.mode != .hidden {
                 hideCheck?.cancel()
                 let check = DispatchWorkItem { [weak self] in
-                    guard let self, NotchGeometry.find() == nil else { return }
-                    self.hide()
+                    guard let self else { return }
+                    // Экран вернулся: пересчёт, пропущенный, пока его не было, надо провести. Иначе новое содержимое остаётся
+                    // в окне прежнего размера — карточка в окне свёрнутого острова не видна вовсе, в окне списка обрезана.
+                    if NotchGeometry.find() == nil { self.hide() } else { self.layout() }
                 }
                 hideCheck = check
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: check)

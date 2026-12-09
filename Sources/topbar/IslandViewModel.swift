@@ -349,6 +349,16 @@ final class IslandViewModel: ObservableObject {
         return CGFloat(value)
     }
 
+    /// Команда карточки по строкам экрана: раскладывается один раз на запрос, а не при каждом пересчёте размеров.
+    private var codeCache: (requestId: String, block: CodeBlock)?
+
+    func codeBlock(for request: PermissionRequest) -> CodeBlock {
+        if let codeCache, codeCache.requestId == request.requestId { return codeCache.block }
+        let block = CodeBlock(request)
+        codeCache = (request.requestId, block)
+        return block
+    }
+
     /// Сдвиг центра окна от середины экрана: свёрнутый остров может быть несимметричным (справа места мало).
     var centerShift: CGFloat {
         presenter.mode == .collapsed ? (ears.rightWidth - ears.leftWidth) / 2 : 0
@@ -384,14 +394,11 @@ final class IslandViewModel: ObservableObject {
             }
             let question = CGFloat(m.lines(card.request.question, font: m.questionFont, limit: 2)) * m.questionLine
             let purpose = card.request.purpose.map { m.purposeGap + CGFloat(m.lines($0, font: m.purposeFont, limit: 2)) * m.purposeLine } ?? 0
-            // Строки команды с переносами: сколько знаков моноширинного шрифта входит в ящик.
-            let perLine = max(20, Int((m.inner - 2 * m.codePad) / ceil(("x" as NSString).size(withAttributes: [.font: m.codeFont]).width)))
-            let estimated = card.request.detail.split(separator: "\n", omittingEmptySubsequences: false)
-                .reduce(0) { $0 + max(1, Int(ceil(Double($1.count) / Double(perLine)))) }
-            let lines = CGFloat(min(max(estimated, 1), 10))
-            let code = lines * m.codeLine + 2 * m.codePad + 2
-            let height = notchH + m.top + header + m.afterHeader + question + purpose + m.beforeCode + code + m.beforeActions + m.actions + m.bottom
-            return CGSize(width: m.width, height: ceil(height))
+            let around = notchH + m.top + header + m.afterHeader + question + purpose + m.beforeCode + 2 * m.codePad + 2 + m.beforeActions + m.actions + m.bottom
+            let screenHeight = geometry?.screen.frame.height ?? 900
+            let limit = max(m.minCodeRows, Int((screenHeight * m.screenShare - around) / m.codeLine))
+            let code = CGFloat(min(codeBlock(for: card.request).rows.count, limit)) * m.codeLine
+            return CGSize(width: m.width, height: ceil(around + code))
         }
     }
 
