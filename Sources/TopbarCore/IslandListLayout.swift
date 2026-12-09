@@ -43,7 +43,8 @@ public struct IslandListLayout: Equatable, Sendable {
     public static func make(groups: [ProjectGroup], hasPlayer: Bool, pinCount: Int, messageHeight: CGFloat = 0, usageMeters: Int = 0,
                             notchHeight: CGFloat, screenHeight: CGFloat) -> IslandListLayout {
         let hasList = !groups.isEmpty
-        let hasSide = hasPlayer || pinCount > 0
+        // Ни сессий, ни плеера, ни значков — включён режим «не спать»: панель остаётся ради кнопок, которыми его выключают.
+        let hasSide = hasPlayer || pinCount > 0 || !hasList
         var list: CGFloat = 0
         if hasList {
             let rows = groups.flatMap(\.sessions).reduce(CGFloat(0)) { $0 + ($1.isLarge ? largeRow : compactRow) }

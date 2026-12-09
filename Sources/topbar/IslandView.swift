@@ -116,8 +116,14 @@ struct CollapsedView: View {
         let ears = model.ears
         let notchW = model.geometry?.notchWidth ?? 200
         let mediaOnly = model.presenter.mediaActive && model.presenter.summaryChips.isEmpty
+        let awakeOnly = model.presenter.isKeepingAwake && !model.presenter.mediaActive && model.presenter.summaryChips.isEmpty
         HStack(spacing: 0) {
-            if mediaOnly, ears.leftWidth == 0 {
+            if awakeOnly {
+                awakeSign.frame(width: ears.leftWidth).clipped()
+                Spacer().frame(width: notchW)
+                // Слева меню приложения вплотную к вырезу — знак справа; иначе справа пустая «крышка».
+                awakeSign.opacity(ears.leftWidth == 0 ? 1 : 0).frame(width: ears.rightWidth).clipped()
+            } else if mediaOnly, ears.leftWidth == 0 {
                 // Меню приложения вплотную к вырезу: обложка справа, слева ничего не накрываем.
                 Spacer().frame(width: notchW)
                 ArtworkView(image: model.artwork, size: 18, radius: 5).frame(width: ears.rightWidth)
@@ -138,8 +144,13 @@ struct CollapsedView: View {
         .contentShape(Rectangle())
         .onTapGesture { model.toggleList() }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(model.presenter.summaryText.isEmpty ? (model.nowPlaying?.title ?? "Сессии Claude Code") : model.presenter.summaryText)
+        .accessibilityLabel(awakeOnly ? "Mac не уснёт с закрытой крышкой"
+                            : model.presenter.summaryText.isEmpty ? (model.nowPlaying?.title ?? "Сессии Claude Code") : model.presenter.summaryText)
         .accessibilityAddTraits(.isButton)
+    }
+
+    private var awakeSign: some View {
+        Image(systemName: Look.awakeSymbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(Look.awake)
     }
 
     /// Правое ухо: пункты сводки и, если играет музыка, а слева уже слова, обложка трека (на паузе приглушена).
@@ -214,7 +225,10 @@ struct ListView: View {
                 }
             }
             Spacer(minLength: 8)
-            Button("Свернуть") { model.collapse() }.buttonStyle(QuietButtonStyle(compact: true))
+            HStack(spacing: 6) {
+                AwakeButton(model: model)
+                Button("Свернуть") { model.collapse() }.buttonStyle(QuietButtonStyle(compact: true))
+            }
         }
         .font(.system(size: 12, weight: .medium))
         .foregroundStyle(Color(white: 0.85))
@@ -228,6 +242,25 @@ struct ListView: View {
                 ProjectBlock(group: group, onOpen: { model.rowTapped($0) }, onClose: { model.close($0) }).riseIn(index + 1)
             }
         }
+    }
+}
+
+/// Переключатель «не спать с закрытой крышкой»: стоит рядом со «Свернуть», где бы та ни была.
+struct AwakeButton: View {
+    @ObservedObject var model: IslandViewModel
+
+    var body: some View {
+        let isOn = model.presenter.isKeepingAwake
+        Button { model.setKeepingAwake(!isOn) } label: {
+            HStack(spacing: 4) {
+                Image(systemName: Look.awakeSymbol)
+                Text("Не спать")
+            }
+        }
+        .buttonStyle(QuietButtonStyle(compact: true, isOn: isOn))
+        .help(isOn ? "Mac не уснёт с закрытой крышкой. Нажмите, чтобы выключить" : "Не засыпать, когда крышка закрыта")
+        .accessibilityLabel("Не спать с закрытой крышкой")
+        .accessibilityValue(isOn ? "включено" : "выключено")
     }
 }
 
@@ -424,12 +457,15 @@ enum CardMetrics {
 struct QuietButtonStyle: ButtonStyle {
     /// Ниже и мельче — для подвала списка.
     var compact = false
+    /// Переключатель включён: подпись и подложка цвета режима.
+    var isOn = false
 
-    func makeBody(configuration: Configuration) -> some View { QuietButton(configuration: configuration, compact: compact) }
+    func makeBody(configuration: Configuration) -> some View { QuietButton(configuration: configuration, compact: compact, isOn: isOn) }
 
     private struct QuietButton: View {
         let configuration: ButtonStyleConfiguration
         let compact: Bool
+        let isOn: Bool
         @State private var hovering = false
 
         var body: some View {
@@ -438,8 +474,8 @@ struct QuietButtonStyle: ButtonStyle {
                 .font(.system(size: compact ? 11 : 12, weight: .medium))
                 .lineLimit(1)
                 .padding(.horizontal, compact ? 8 : 9).padding(.vertical, compact ? 5 : 10)
-                .foregroundStyle(Color(white: hovering || pressed ? 0.95 : 0.74))
-                .background(RoundedRectangle(cornerRadius: 11).fill(Color.white.opacity(pressed ? 0.15 : hovering ? 0.10 : 0.055)))
+                .foregroundStyle(isOn ? Look.awake : Color(white: hovering || pressed ? 0.95 : 0.74))
+                .background(RoundedRectangle(cornerRadius: 11).fill((isOn ? Look.awake : .white).opacity(pressed ? 0.15 : hovering ? 0.10 : 0.055)))
                 .contentShape(RoundedRectangle(cornerRadius: 11))
                 .onHover { hovering = $0 }
                 .animation(.easeOut(duration: 0.15), value: hovering)

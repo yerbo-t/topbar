@@ -1,8 +1,8 @@
 import SwiftUI
 import TopbarCore
 
-/// Панель слева в раскрытом списке: плеер, под ним закреплённые значки. Без сессий в ней же стоят лимиты Claude и «Свернуть»:
-/// списка с его шапкой нет.
+/// Панель слева в раскрытом списке: плеер, под ним закреплённые значки. Без сессий в ней же стоят лимиты Claude, «Не спать» и
+/// «Свернуть»: списка с его шапкой нет.
 struct SidePanelView: View {
     @ObservedObject var model: IslandViewModel
     let showsCollapse: Bool
@@ -21,8 +21,9 @@ struct SidePanelView: View {
                 PinTilesView(icons: icons, onPress: { model.pressPinned($0) }, onEdit: { model.onEditPins?() })
             }
             if showsCollapse {
-                HStack {
+                HStack(spacing: 6) {
                     Spacer()
+                    AwakeButton(model: model)
                     Button("Свернуть") { model.collapse() }.buttonStyle(QuietButtonStyle(compact: true))
                 }
                 .frame(height: m.collapseRow, alignment: .bottom)

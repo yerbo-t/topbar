@@ -16,6 +16,9 @@ enum Look {
     /// Строки правки файла: что уходит и что приходит (светлые, чтобы читались на тёмном ящике).
     static let removed = Color(red: 1.0, green: 0.553, blue: 0.533)          // #ff8d88
     static let added = Color(red: 0.494, green: 0.871, blue: 0.616)          // #7ede9d
+    /// Включённый режим «не спать»: кнопка в подвале списка и знак в ухе.
+    static let awake = Color(red: 1.0, green: 0.741, blue: 0.290)            // #ffbd4a
+    static let awakeSymbol = "cup.and.saucer.fill"
     /// Подсветка строки, которой нужно внимание.
     static let hot = Color.white.opacity(0.08)
 

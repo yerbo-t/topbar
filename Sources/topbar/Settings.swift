@@ -35,6 +35,12 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "showsPinnedRow") }
     }
 
+    /// Включён режим «не спать с закрытой крышкой»; после перезапуска приложения он ставится снова.
+    static var keepsAwakeWithLidClosed: Bool {
+        get { UserDefaults.standard.bool(forKey: "keepsAwakeWithLidClosed") }
+        set { UserDefaults.standard.set(newValue, forKey: "keepsAwakeWithLidClosed") }
+    }
+
     /// Плеер («Сейчас играет») показывается на острове.
     static var playerEnabled: Bool {
         get { UserDefaults.standard.object(forKey: playerKey) as? Bool ?? true }
