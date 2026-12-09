@@ -108,7 +108,9 @@ final class IslandPanelController {
         settleWork?.cancel()
         guard let geometry = model.geometry, model.mode != .hidden else {
             // Экран с вырезом на миг пропадает из списка при переходе между столами: остров сразу не прячем, а проверяем снова.
-            if model.geometry == nil, model.mode != .hidden, panel.isVisible {
+            // Спрятанного острова это касается так же: без повторной проверки первая сессия или карточка не появились бы
+            // до следующего события.
+            if model.geometry == nil, model.mode != .hidden {
                 hideCheck?.cancel()
                 let check = DispatchWorkItem { [weak self] in
                     guard let self else { return }
