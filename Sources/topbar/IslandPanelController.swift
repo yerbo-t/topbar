@@ -94,6 +94,34 @@ final class IslandPanelController {
         if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { event in MainActor.assumeIsolated(check); return event }) { clickMonitors.append(local) }
     }
 
+    /// Раскрытый список: «указатель на острове» — на панели или на полосе у выреза, где стоял свёрнутый остров. Наведение на
+    /// фигуру тут не годится: на вырезе фигуры нет, и список закрывался бы под указателем, который с выреза не уходил.
+    private var pointerTimer: Timer?
+    private var isPointerInside: Bool?
+    private var stripFrame = NSRect.zero
+    private var listFrame = NSRect.zero
+
+    private func watchPointer(_ on: Bool) {
+        guard on != (pointerTimer != nil) else { return }
+        pointerTimer?.invalidate()
+        pointerTimer = nil
+        isPointerInside = nil
+        guard on else { return }
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let point = NSEvent.mouseLocation
+                let inside = self.stripFrame.contains(point) || self.listFrame.contains(point)
+                guard inside != self.isPointerInside else { return }
+                self.isPointerInside = inside
+                self.model.hover(inside)
+            }
+        }
+        timer.tolerance = 0.05
+        RunLoop.main.add(timer, forMode: .common)
+        pointerTimer = timer
+    }
+
     private var settleWork: DispatchWorkItem?
     private var hideCheck: DispatchWorkItem?
     private let spring = Animation.spring(response: 0.36, dampingFraction: 0.84)
@@ -106,6 +134,7 @@ final class IslandPanelController {
         if model.mode == .collapsed { model.refreshMenuBarSpace() }
         model.recomputeLayout()
         settleWork?.cancel()
+        watchPointer(model.mode == .list)
         guard let geometry = model.geometry, model.mode != .hidden else {
             // Экран с вырезом на миг пропадает из списка при переходе между столами: остров сразу не прячем, а проверяем снова.
             // Спрятанного острова это касается так же: без повторной проверки первая сессия или карточка не появились бы
@@ -127,8 +156,18 @@ final class IslandPanelController {
         }
         let size = model.size
         let screen = geometry.screen.frame
-        let target = NSRect(x: screen.midX + model.centerShift - size.width / 2, y: screen.maxY - size.height, width: size.width, height: size.height)
-        let shapeTarget = ShapeRect(x: 0, width: size.width, height: size.height, radius: model.cornerRadius)
+        let top = screen.maxY - model.topInset
+        let target = NSRect(x: screen.midX + model.centerShift - size.width / 2, y: top - size.height, width: size.width, height: size.height)
+        let shapeTarget = ShapeRect(x: 0, width: size.width, height: size.height, radius: model.cornerRadius, topRadius: model.topRadius)
+        let notchFrame = NSRect(x: screen.midX - geometry.notchWidth / 2, y: screen.maxY - geometry.notchHeight, width: geometry.notchWidth, height: geometry.notchHeight)
+        switch model.mode {
+        case .collapsed: stripFrame = target
+        case .list:
+            listFrame = target
+            // Свёрнутого острова перед этим не было (или он был на другом экране): полоса — сам вырез.
+            if !stripFrame.intersects(notchFrame) { stripFrame = notchFrame }
+        default: break
+        }
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
         if !panel.isVisible {
@@ -139,7 +178,9 @@ final class IslandPanelController {
             panel.contentView = host
             // Первое появление: из выреза в нужный размер.
             panel.setFrame(target, display: true)
-            let notch = ShapeRect(x: (size.width - geometry.notchWidth) / 2, width: geometry.notchWidth, height: geometry.notchHeight, radius: 11)
+            // Окно под вырезом (раскрытый список): панель вырастает из нижнего края выреза, а не из него самого.
+            let notch = ShapeRect(x: (size.width - geometry.notchWidth) / 2, width: geometry.notchWidth,
+                                  height: model.topInset > 0 ? 0 : geometry.notchHeight, radius: 11)
             model.shape = reduceMotion ? shapeTarget : notch
             panel.orderFrontRegardless()
             if !reduceMotion {
@@ -160,9 +201,11 @@ final class IslandPanelController {
         // Окно = объединение, фигура пока на прежнем месте — прыжка нет; следующим проходом пружина ведёт её к новой.
         let union = old.union(target)
         let oldShape = model.shape
-        model.shape = ShapeRect(x: old.minX - union.minX + oldShape.x, width: oldShape.width, height: oldShape.height, radius: oldShape.radius)
+        model.shape = ShapeRect(x: old.minX - union.minX + oldShape.x, y: union.maxY - old.maxY + oldShape.y, width: oldShape.width,
+                                height: oldShape.height, radius: oldShape.radius, topRadius: oldShape.topRadius)
         panel.setFrame(union, display: true)
-        let moved = ShapeRect(x: target.minX - union.minX, width: target.width, height: target.height, radius: model.cornerRadius)
+        let moved = ShapeRect(x: target.minX - union.minX, y: union.maxY - target.maxY, width: target.width, height: target.height,
+                              radius: model.cornerRadius, topRadius: model.topRadius)
         DispatchQueue.main.async { [self] in withAnimation(spring) { model.shape = moved } }
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
@@ -183,8 +226,11 @@ final class IslandPanelController {
         let notchWidth = model.geometry?.notchWidth ?? 200
         let notchHeight = model.geometry?.notchHeight ?? 32
         let current = model.shape
+        // Окно под вырезом (остров прятался из раскрытого списка): панель втягивается к его нижнему краю.
+        let isBelowNotch = model.geometry.map { panel.frame.maxY < $0.screen.frame.maxY - 1 } ?? false
         withAnimation(spring) {
-            model.shape = ShapeRect(x: current.x + (current.width - notchWidth) / 2, width: notchWidth, height: notchHeight, radius: 11)
+            model.shape = ShapeRect(x: current.x + (current.width - notchWidth) / 2, y: current.y, width: notchWidth,
+                                    height: isBelowNotch ? 0 : notchHeight, radius: 11)
         }
         let work = DispatchWorkItem { [weak self] in self?.panel.orderOut(nil) }
         settleWork = work

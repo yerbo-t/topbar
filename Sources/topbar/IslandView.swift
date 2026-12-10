@@ -69,7 +69,8 @@ struct IslandView: View {
 
     var body: some View {
         let shape = model.shape
-        let outline = UnevenRoundedRectangle(bottomLeadingRadius: shape.radius, bottomTrailingRadius: shape.radius)
+        let outline = UnevenRoundedRectangle(topLeadingRadius: shape.topRadius, bottomLeadingRadius: shape.radius,
+                                             bottomTrailingRadius: shape.radius, topTrailingRadius: shape.topRadius)
         ZStack(alignment: .top) {
             outline.fill(Color.black)
             if model.mode != .collapsed {
@@ -82,9 +83,10 @@ struct IslandView: View {
         }
         .frame(width: shape.width, height: shape.height, alignment: .top)
         .clipShape(outline)
-        .offset(x: shape.x)
+        .offset(x: shape.x, y: shape.y)
         .foregroundStyle(.white)
-        .onHover { model.hover($0) }
+        // В раскрытом списке за указателем следит окно (`IslandPanelController.watchPointer`): на вырезе фигуры нет.
+        .onHover { if model.mode != .list { model.hover($0) } }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -173,47 +175,76 @@ struct ListView: View {
     @ObservedObject var model: IslandViewModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer().frame(height: (model.geometry?.notchHeight ?? 32) + 6)
-            if let usage = model.usage {
-                UsageRow(usage: usage)
-            }
-            let playerSlots = model.presenter.mediaActive ? 1 : 0
-            let offset = playerSlots + ((model.icons?.pinnedRow.isEmpty ?? true) ? 0 : 1)
-            if model.presenter.mediaActive {
-                PlayerView(model: model).riseIn(0)
-            }
-            if let icons = model.icons, !icons.pinnedRow.isEmpty {
-                PinnedRowView(icons: icons) { model.pressPinned($0) }.riseIn(playerSlots)
-            }
-            ForEach(Array(model.presenter.sessions.enumerated()), id: \.element.sessionId) { index, session in
-                SessionRow(session: session, label: model.label(for: session),
-                           onOpen: { model.rowTapped(session) }, onClose: { model.close(session) })
-                    .riseIn(index + offset)
-            }
-            HStack {
-                let count = model.presenter.sessions.isEmpty ? nil : "\(model.presenter.sessions.count) \(plural(model.presenter.sessions.count))"
-                if let icons = model.icons {
-                    ListFooterInfo(countText: count, icons: icons)
-                } else if let count {
-                    Text(count)
+        let m = IslandListLayout.self
+        let layout = model.listLayout
+        HStack(alignment: .top, spacing: m.gap) {
+            if layout.hasSide { SidePanelView(model: model, showsCollapse: !layout.hasList).riseIn(0) }
+            if layout.hasList {
+                // Шапка стоит над прокруткой: сводка и «Свернуть» видны всегда.
+                VStack(spacing: 0) {
+                    header
+                    if layout.scrolls {
+                        ScrollView(.vertical, showsIndicators: false) { projects }
+                    } else {
+                        projects
+                    }
                 }
-                Spacer()
-                Button("Свернуть") { model.collapse() }.buttonStyle(QuietButtonStyle(compact: true))
+                .frame(width: m.listWidth, height: layout.listViewport, alignment: .top)
             }
-            .font(.system(size: 11))
-            .foregroundStyle(Look.muted)
-            .padding(.leading, 24).padding(.trailing, 14)
-            .frame(height: 40)
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, m.pad).padding(.top, m.pad).padding(.bottom, m.bottomPad)
     }
 
-    private func plural(_ n: Int) -> String {
-        let r10 = n % 10, r100 = n % 100
-        if r10 == 1 && r100 != 11 { return "сессия" }
-        if (2...4).contains(r10) && !(12...14).contains(r100) { return "сессии" }
-        return "сессий"
+    private var header: some View {
+        HStack(spacing: 14) {
+            ForEach(Array(model.presenter.listSummaryChips.enumerated()), id: \.offset) { _, chip in
+                HStack(spacing: 6) {
+                    StatusDot(status: chip.status)
+                    Text(chip.text).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            Button("Свернуть") { model.collapse() }.buttonStyle(QuietButtonStyle(compact: true))
+        }
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(Color(white: 0.85))
+        .padding(.leading, 14).padding(.trailing, 8).padding(.bottom, 4)
+        .frame(height: IslandListLayout.headerHeight)
+    }
+
+    private var projects: some View {
+        VStack(spacing: IslandListLayout.groupGap) {
+            ForEach(Array(model.groups.enumerated()), id: \.element.id) { index, group in
+                ProjectBlock(group: group, onOpen: { model.rowTapped($0) }, onClose: { model.close($0) }).riseIn(index + 1)
+            }
+        }
+    }
+}
+
+/// Сессии одного проекта: имя проекта слева один раз, на высоте первой строки, справа строки сессий.
+struct ProjectBlock: View {
+    static let gutter: CGFloat = 116
+    let group: ProjectGroup
+    let onOpen: (Session) -> Void
+    let onClose: (Session) -> Void
+
+    var body: some View {
+        let first = group.sessions.first.map(\.isLarge) == true ? IslandListLayout.largeRow : IslandListLayout.compactRow
+        HStack(alignment: .top, spacing: 0) {
+            Text(group.project)
+                .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color(white: 0.8)).lineLimit(1)
+                .padding(.leading, 14).padding(.trailing, 6)
+                .frame(width: Self.gutter, height: first, alignment: .leading)
+                .help(group.root)
+            VStack(spacing: 0) {
+                ForEach(group.sessions) { row in
+                    SessionRow(row: row, onOpen: { onOpen(row.session) }, onClose: { onClose(row.session) })
+                }
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.04)))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Проект \(group.project)")
     }
 }
 
@@ -229,21 +260,20 @@ struct RowButtonStyle: ButtonStyle {
 /// второе закрывает; увёл курсор — вопрос снимается. Крест лежит поверх строки, а не внутри её кнопки: вложенная кнопка
 /// делила бы нажатие со строкой.
 struct SessionRow: View {
-    let session: Session
-    let label: SessionLabel
+    let row: GroupedSession
     let onOpen: () -> Void
     let onClose: () -> Void
     @State private var hovering = false
     @State private var isArmed = false
 
     var body: some View {
-        Button(action: onOpen) { RowView(session: session, label: label, hovering: hovering, isArmed: isArmed) }
+        Button(action: onOpen) { RowView(row: row, hovering: hovering, isArmed: isArmed) }
             .buttonStyle(RowButtonStyle())
             .overlay(alignment: .leading) {
                 if hovering {
                     Button { if isArmed { onClose() } else { isArmed = true } } label: { closeLabel }
                         .buttonStyle(.plain)
-                        .padding(.leading, 9)
+                        .padding(.leading, RowView.leading - 7)
                         .accessibilityLabel(isArmed ? "Подтвердить: закрыть сессию" : "Закрыть сессию")
                 }
             }
@@ -273,52 +303,76 @@ struct SessionRow: View {
 struct RowView: View {
     /// Место под «Закрыть?» вместо точки статуса: подпись не наезжает на имя сессии.
     static let armedSlot: CGFloat = 70
-    let session: Session
-    let label: SessionLabel
+    static let leading: CGFloat = 12
+    let row: GroupedSession
     let hovering: Bool
     let isArmed: Bool
 
+    private var session: Session { row.session }
+
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: row.isLarge ? 12 : 10) {
             if isArmed {
                 Color.clear.frame(width: Self.armedSlot, height: 8)
             } else {
                 StatusDot(status: session.status).opacity(hovering ? 0 : 1)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                // Крупно имя сессии, рядом спокойно проект (или ветка, если крупно уже проект).
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(label.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                    if let aside = label.project ?? label.branch {
-                        Text(aside).font(.system(size: 12)).foregroundStyle(Look.muted).lineLimit(1).fixedSize()
-                    }
-                }
-                Text(secondLine).font(.system(size: 11.5)).foregroundStyle(Look.muted).lineLimit(1)
+            if row.isLarge {
+                twoLines
+                Spacer(minLength: 8)
+            } else {
+                oneLine
             }
-            Spacer(minLength: 8)
             Text(statusWord)
                 .font(.system(size: 11.5))
                 .foregroundStyle(session.status == .idle ? Look.muted : session.status.color)
+                .lineLimit(1).fixedSize()
         }
-        .padding(.horizontal, 16)
-        .frame(height: 54)
+        .padding(.leading, Self.leading).padding(.trailing, 14)
+        .frame(height: row.isLarge ? IslandListLayout.largeRow : IslandListLayout.compactRow)
         // Строке, которой нужно внимание (ждёт разрешения), — заметная подсветка, остальным — только под курсором.
-        .background(RoundedRectangle(cornerRadius: 14)
+        .background(RoundedRectangle(cornerRadius: row.isLarge ? 14 : 11)
             .fill(session.status == .waitingPermission ? Look.hot : (hovering ? Color.white.opacity(0.05) : .clear)))
         .accessibilityElement(children: .combine)
+    }
+
+    /// Сессии нужен владелец: крупно имя, рядом ветка, ниже — что она делает или о чём спрашивает.
+    private var twoLines: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(row.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                if let branch = row.branch {
+                    Text(branch).font(.system(size: 12)).foregroundStyle(Look.muted).lineLimit(1).fixedSize()
+                }
+            }
+            Text(row.detail).font(.system(size: 11.5)).foregroundStyle(Look.muted).lineLimit(1)
+        }
+    }
+
+    /// Работает или простаивает: всё в одну линию, имя не шире половины строки. Ветка видна целиком, действие занимает
+    /// остаток; когда ему остаётся меньше слова, остаётся одна ветка.
+    @ViewBuilder private var oneLine: some View {
+        Text(row.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+            .frame(maxWidth: 210, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                if let branch = row.branch { branchText(branch).fixedSize() }
+                Text(row.detail).font(.system(size: 11.5)).foregroundStyle(Color(white: 0.58)).lineLimit(1)
+                    .frame(minWidth: 0, idealWidth: row.detail.isEmpty ? 0 : 70, maxWidth: .infinity, alignment: .leading)
+            }
+            branchText(row.branch ?? "")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func branchText(_ branch: String) -> some View {
+        Text(branch).font(.system(size: 12)).foregroundStyle(Look.muted).lineLimit(1)
     }
 
     /// Статус словами; когда сессия ждёт ответа на вопрос Claude, а не разрешения, так и сказано.
     private var statusWord: String {
         if session.status == .waitingPermission, session.queue.first?.toolName == PermissionPolicy.questionTool { return "ждёт ответа" }
         return session.status.label
-    }
-
-    /// Что сессия делает сейчас; если ничего — где она (ветка, если её не видно выше, и приложение).
-    private var secondLine: String {
-        if !session.currentAction.isEmpty { return session.currentAction }
-        let branch = label.project != nil ? label.branch : nil
-        return [branch, session.hostApp].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
