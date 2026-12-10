@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Стык острова с вырезом</title>
+<meta name="claude:search" content="Макеты стыка раскрытой панели острова с вырезом экрана: как сейчас и три варианта — шея, капля, лист из-под строки меню. Наведение на вырез раскрывает и сворачивает остров, движение можно замедлить.">
+<style>
+/* Размеры острова — настоящие (IslandListLayout): вырез 185×32, панель 880×274, углы 22 и 28, пружина 0,36 с без отскока. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f3f1,#17181b);--ink:light-dark(#17181b,#ededea);--soft:light-dark(#5d5f66,#a6a8b0);--line:light-dark(#d4d4cf,#34363d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+main{max-width:1144px;margin:0 auto;padding:32px 24px 64px}
+h1{font-size:32px;line-height:1.1;margin:0 0 8px}
+p{margin:0;max-width:70ch;color:var(--soft)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin:20px 0 8px}
+button.ctl{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 16px;cursor:pointer}
+button.ctl:focus-visible,input:focus-visible{outline:2px solid #3f7cf0;outline-offset:2px}
+label{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+section{margin-top:36px}
+h2{font-size:21px;line-height:1.2;margin:0 0 4px}
+.fit{margin-top:14px;overflow:hidden;border-radius:14px;position:relative}
+.stage{position:absolute;left:0;top:0;width:1096px;height:400px;transform-origin:0 0;overflow:hidden;
+  background:radial-gradient(900px 420px at 18% 110%,#f0a36b,transparent 70%),radial-gradient(800px 500px at 88% 0%,#4b7fb8,transparent 70%),linear-gradient(160deg,#7fa6c9,#b98f8d 60%,#d88f63)}
+.menu{position:absolute;inset:0 0 auto;height:32px;display:flex;justify-content:space-between;align-items:center;padding:0 16px;font-size:13px;color:#fff;background:rgba(20,30,45,.16)}
+.menu div{display:flex;gap:18px}.menu b{font-weight:650}
+.stage svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hot{position:absolute;left:50%;top:0;width:265px;height:32px;margin-left:-132.5px;cursor:pointer}
+.clip{position:absolute;inset:0;pointer-events:none;color:#fff}
+.ears{position:absolute;left:50%;top:0;width:265px;height:32px;margin-left:-132.5px;display:flex;justify-content:space-between;align-items:center;padding:0 10px;font-size:12px;font-weight:600}
+.ears span{display:flex;gap:4px;align-items:center}
+.in{position:absolute;left:108px;width:880px;height:274px;padding:6px 6px 8px;display:flex;gap:8px}
+.side{width:300px;border-radius:22px;background:#0d0e12;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);padding:14px;font-size:12px}
+.pl{display:flex;gap:12px;align-items:center}.art{width:64px;height:64px;border-radius:12px;background:linear-gradient(135deg,#e2725b,#42386b)}
+.pl b{display:block;font-size:14px}.mut{color:#a9abb5}
+.prog{height:4px;border-radius:2px;background:linear-gradient(90deg,#fff 38%,#34363f 38%);margin:14px 0 12px}
+.keys{display:flex;justify-content:center;gap:34px;align-items:center;height:26px}.keys svg{position:static;width:20px;height:20px;fill:#fff}
+.hr{height:1px;background:rgba(255,255,255,.08);margin:14px 0}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px}.tiles div{height:40px;border-radius:11px;background:rgba(255,255,255,.06);display:flex;align-items:center;gap:8px;padding:0 10px}
+.tiles i{width:18px;height:18px;border-radius:5px;flex:none}
+.list{width:560px;font-size:13px}
+.head{height:36px;display:flex;align-items:center;gap:14px;padding:0 8px 4px 14px;font-size:12px;font-weight:500;color:#d9d9d9}
+.head span{display:flex;gap:6px;align-items:center}.head em{margin-left:auto;font-style:normal;background:rgba(255,255,255,.08);border-radius:8px;padding:4px 10px}
+.pr{display:flex;border-radius:14px;background:rgba(255,255,255,.04);margin-bottom:4px}
+.pr>b{width:116px;padding-left:14px;font-size:12.5px;font-weight:600;color:#ccc;line-height:36px}
+.pr.big>b{line-height:54px}.rows{flex:1}
+.r{height:36px;display:flex;align-items:center;gap:10px;padding:0 14px 0 12px}.r.l{height:54px;background:rgba(255,255,255,.08);border-radius:14px}
+.r b{font-weight:600}.r small{font-size:12px;color:#a9abb5}.r u{margin-left:auto;text-decoration:none;font-size:11.5px}
+.d{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+.o{background:#ff9f0a}.g{background:#46c777}.b{background:#4c9dff}.z{background:#777a84}
+.note{margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>Стык острова с вырезом</h1>
+<p>Наведи на вырез, и остров раскроется; уведи указатель, и он свернётся. Размеры и скорость настоящие, сессии и музыка выдуманы.</p>
+<div class="bar"><button class="ctl" id="all" type="button">Свернуть все</button><label><input type="checkbox" id="slow"> Замедлить в шесть раз</label></div>
+<div id="out"></div>
+</main>
+<script>
+{
+const CX=548, TOP=32, NOTCH=185, EAR=265, W=880, H=274;
+const content=`<div class="side"><div class="pl"><div class="art"></div><div><b>Ночной поезд</b><span class="mut">Пример исполнителя</span></div></div><div class="prog"></div>
+<div class="keys"><svg viewBox="0 0 20 20"><path d="M17 3v14L7 10zM3 3h3v14H3z"/></svg><svg viewBox="0 0 20 20"><path d="M4 3h4v14H4zM12 3h4v14h-4z"/></svg><svg viewBox="0 0 20 20"><path d="M3 3v14l10-7zM14 3h3v14h-3z"/></svg></div>
+<div class="hr"></div><div class="tiles"><div><i style="background:#46c777"></i>Сервер</div><div><i style="background:#4c9dff"></i>Погода</div></div></div>
+<div class="list"><div class="head"><span><i class="d o"></i>1 ждёт</span><span><i class="d g"></i>1 готово</span><span><i class="d b"></i>2 работает</span><em>Свернуть</em></div>
+<div class="pr big"><b>магазин</b><div class="rows"><div class="r l"><i class="d o"></i><div><b>Оплата заказа</b> <small>feat/pay</small><br><small>Запустить тесты оплаты?</small></div><u style="color:#ff9f0a">ждёт разрешения</u></div><div class="r"><i class="d b"></i><b>Каталог</b><small>feat/catalog</small><u style="color:#4c9dff">работает</u></div></div></div>
+<div class="pr"><b>сайт</b><div class="rows"><div class="r"><i class="d g"></i><b>Главная</b><small>main</small><u style="color:#46c777">готово</u></div></div></div>
+<div class="pr"><b>отчёты</b><div class="rows"><div class="r"><i class="d b"></i><b>Выгрузка</b><small>fix/export</small><u style="color:#4c9dff">работает</u></div></div></div></div>`;
+
+const mix=(a,b,t)=>a+(b-a)*t;
+// Прямоугольник со своими верхними и нижними углами.
+const box=(x,y,w,h,rt,rb)=>{rt=Math.min(rt,w/2,h/2);rb=Math.min(rb,w/2,h-rt);
+  return `M${x+rt} ${y}H${x+w-rt}A${rt} ${rt} 0 0 1 ${x+w} ${y+rt}V${y+h-rb}A${rb} ${rb} 0 0 1 ${x+w-rb} ${y+h}H${x+rb}A${rb} ${rb} 0 0 1 ${x} ${y+h-rb}V${y+rt}A${rt} ${rt} 0 0 1 ${x+rt} ${y}Z`};
+// Панель, вырастающая из выреза: сверху шея до края экрана, с боков вогнутые уголки радиуса f.
+const neck=t=>{const w=mix(EAR,W,t),h=mix(0,H,t),n=mix(EAR,NOTCH,Math.min(1,t*1.6)),f=14*Math.min(1,t*2),rt=Math.min(22,h/2,Math.max(0,(w-n)/2-f)),rb=mix(11,28,t),l=CX-w/2,r=CX+w/2,a=CX-n/2,b=CX+n/2,y=TOP+h;
+  if(h<24)return box(CX-w/2,0,w,TOP+h,0,11);
+  return `M${a} 0H${b}V${TOP-f}A${f} ${f} 0 0 0 ${b+f} ${TOP}H${r-rt}A${rt} ${rt} 0 0 1 ${r} ${TOP+rt}V${y-rb}A${rb} ${rb} 0 0 1 ${r-rb} ${y}H${l+rb}A${rb} ${rb} 0 0 1 ${l} ${y-rb}V${TOP+rt}A${rt} ${rt} 0 0 1 ${l+rt} ${TOP}H${a-f}A${f} ${f} 0 0 0 ${a} ${TOP-f}Z`};
+// Капля: от краёв выреза плечи плавно расходятся до полной ширины на высоте s.
+const drop=t=>{const s=52*t,w=mix(EAR,W,t),h=mix(0,H+52,t),n=mix(EAR,NOTCH,Math.min(1,t*1.6)),rb=mix(11,28,t),l=CX-w/2,r=CX+w/2,a=CX-n/2,b=CX+n/2,y=TOP+h,k=(w-n)/2;
+  if(h<24)return box(CX-w/2,0,w,TOP+h,0,11);
+  return `M${a} 0H${b}V${TOP-8}C${b} ${TOP+s*.55} ${b+k*.25} ${TOP+s*.5} ${b+k*.5} ${TOP+s*.55}S${r} ${TOP+s*.6} ${r} ${TOP+s+26*t}V${y-rb}A${rb} ${rb} 0 0 1 ${r-rb} ${y}H${l+rb}A${rb} ${rb} 0 0 1 ${l} ${y-rb}V${TOP+s+26*t}C${l} ${TOP+s*.6} ${a-k*.5} ${TOP+s*.55} ${a-k*.5} ${TOP+s*.55}S${a} ${TOP+s*.55} ${a} ${TOP-8}Z`};
+const plain=top=>t=>box(CX-mix(EAR,W,t)/2,mix(0,TOP,t),mix(EAR,W,t),mix(TOP,H,t),mix(0,top,t),mix(11,28,t));
+
+const variants=[
+ {name:'Как сейчас',path:plain(22),text:'Верхние углы панели скруглены, и вырез упирается в неё под прямым углом. Поэтому они выглядят двумя отдельными фигурами.'},
+ {name:'1. Шея из выреза (советую)',path:neck,text:'Вырез переходит в панель двумя вогнутыми уголками по 14 пт. Список на прежнем месте и той же высоты, меню и значки рядом с вырезом видны.'},
+ {name:'2. Капля',path:drop,shift:52,text:'Плечи плавно расходятся от выреза. Под плечи нужно место, поэтому список начинается на 52 пт ниже и весь остров настолько же выше.'},
+ {name:'3. Лист из-под строки меню',path:plain(0),text:'Верх плоский и прижат к строке меню по всей ширине. Самый строгий вариант, но с вырезом он связан слабее всего.'}];
+
+const out=document.getElementById('out'), slow=document.getElementById('slow'), all=document.getElementById('all');
+const still=matchMedia('(prefers-reduced-motion: reduce)');
+const items=variants.map(v=>{
+  const s=document.createElement('section');
+  s.innerHTML=`<h2>${v.name}</h2><p>${v.text}</p><div class="fit"><div class="stage"><div class="menu"><div><b>Finder</b><span>Файл</span><span>Правка</span><span>Вид</span><span>Окно</span><span>Справка</span></div><div><span>100%</span><span>Пт 11 дек. 10:24</span></div></div>
+  <svg viewBox="0 0 1096 400"><path class="fig"/><path d="${box(CX-NOTCH/2,0,NOTCH,TOP,0,10)}"/></svg>
+  <div class="clip"><div class="ears"><span><i class="d o"></i>1</span><span><i class="d b"></i>2</span></div><div class="in" style="top:${TOP+(v.shift||0)}px">${content}</div></div><div class="hot"></div></div></div>`;
+  out.append(s);
+  const q=c=>s.querySelector(c), it={v,t:1,from:1,to:1,at:0,fit:q('.fit'),stage:q('.stage'),fig:q('.fig'),clip:q('.clip'),ears:q('.ears'),inn:q('.in')};
+  it.draw=()=>{const d=v.path(it.t);it.fig.setAttribute('d',d);it.clip.style.clipPath=`path('${d}')`;it.ears.style.opacity=Math.max(0,1-it.t*4);it.inn.style.opacity=Math.max(0,(it.t-.35)/.65)};
+  it.go=to=>{if(it.to===to)return;it.from=it.t;it.to=to;it.at=performance.now();
+    if(still.matches){it.t=to;it.draw();return}
+    const step=now=>{if(it.to!==to)return;const x=2*Math.PI/.36*Math.max(0,now-it.at)/1000/(slow.checked?6:1),p=1-(1+x)*Math.exp(-x);
+      it.t=p>.9995?to:mix(it.from,to,p);it.draw();if(it.t!==to)requestAnimationFrame(step)};requestAnimationFrame(step)};
+  let timer; // задержки как у острова: 0,3 с на раскрытие, 0,7 с на сворачивание
+  it.stage.addEventListener('pointermove',e=>{const b=it.stage.getBoundingClientRect(),k=b.width/1096,x=(e.clientX-b.left)/k,y=(e.clientY-b.top)/k;
+    const open=it.to===1,inside=(Math.abs(x-CX)<EAR/2&&y<TOP)||(open&&Math.abs(x-CX)<W/2&&y>=TOP&&y<TOP+H+(v.shift||0));
+    if(inside===it.inside)return;it.inside=inside;clearTimeout(timer);timer=setTimeout(()=>{it.go(inside?1:0);label()},inside?300:700)});
+  it.stage.addEventListener('pointerleave',()=>{if(it.inside===undefined)return;it.inside=false;clearTimeout(timer);timer=setTimeout(()=>{it.go(0);label()},700)});
+  q('.hot').addEventListener('click',()=>{clearTimeout(timer);it.go(it.to?0:1);label()});
+  it.draw();return it});
+const label=()=>{all.textContent=items.some(i=>i.to)?'Свернуть все':'Раскрыть все'};
+all.addEventListener('click',()=>{const to=items.some(i=>i.to)?0:1;items.forEach(i=>i.go(to));label()});
+const size=()=>items.forEach(i=>{const k=Math.min(1,i.fit.clientWidth/1096);i.stage.style.transform=`scale(${k})`;i.fit.style.height=400*k+'px'});
+new ResizeObserver(size).observe(out);size();
+}
+</script>
+</body>
+</html>
