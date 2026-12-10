@@ -15,6 +15,12 @@ final class IslandPresenterTests: XCTestCase {
                        firstSeenAt: Fx.t0, lastEventAt: Fx.t0, running: [], unseenDone: false, queue: queue)
     }
 
+    func testListSummaryCountsIdleToo() {
+        presenter.update(sessions: [session("a", .waitingPermission), session("b", .working), session("c", .working), session("d", .idle)])
+        XCTAssertEqual(presenter.listSummaryChips.map(\.text), ["1 ждёт", "2 работает", "1 простаивает"])
+        XCTAssertEqual(presenter.summaryChips.map(\.text), ["1 ждёт", "2 работает"], "в ушах простаивающие по-прежнему не показываются")
+    }
+
     func testHiddenWithoutSessionsCollapsedWithThem() {
         XCTAssertEqual(presenter.mode, .hidden)
         presenter.update(sessions: [session("a", .working)])
