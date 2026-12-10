@@ -23,14 +23,19 @@ final class IslandPanel: NSPanel {
 @MainActor
 final class IslandPanelController {
     private var panel = IslandPanel()
+    /// Вид острова начинается в левом верхнем углу экрана, и фигура в нём задана от этого угла; сам вид сдвигается внутри окна
+    /// вместе с каждым изменением рамки окна. Так перемена окна (объединение на время перехода и сжатие после него) фигуру
+    /// не трогает, и пружине SwiftUI нечего пересчитывать.
     private let host: NSHostingView<IslandView>
+    private let container = NSView()
     private let model: IslandViewModel
 
     init(model: IslandViewModel) {
         self.model = model
         host = NSHostingView(rootView: IslandView(model: model))
         host.sizingOptions = []
-        panel.contentView = host
+        container.addSubview(host)
+        panel.contentView = container
         model.onLayoutChange = { [weak self] in self?.layout() }
         // Значки в строке меню появляются и пропадают сами; пока остров свёрнут, следим за свободным местом.
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
@@ -127,7 +132,8 @@ final class IslandPanelController {
 
     private var settleWork: DispatchWorkItem?
     private var hideCheck: DispatchWorkItem?
-    private let spring = Animation.spring(response: 0.36, dampingFraction: 0.84)
+    // Без отскока: свёрнутый остров встаёт ровно в свой размер, а не сжимается меньше и возвращается.
+    private let spring = Animation.spring(response: 0.36, dampingFraction: 1)
 
     /// Пересчитать окно по текущему состоянию. Остров «вырастает из выреза»: окно на время перехода покрывает и старую, и новую
     /// фигуру, а саму фигуру двигает пружина SwiftUI; когда она успокоилась, окно сжимается до итогового размера (иначе прозрачная
@@ -160,8 +166,12 @@ final class IslandPanelController {
         let size = model.size
         let screen = geometry.screen.frame
         let top = screen.maxY - model.topInset
-        let target = NSRect(x: screen.midX + model.centerShift - size.width / 2, y: top - size.height, width: size.width, height: size.height)
-        let shapeTarget = ShapeRect(x: 0, width: size.width, height: size.height, radius: model.cornerRadius, topRadius: model.topRadius)
+        // Рамка — в целых пунктах: половинная при каждом пересчёте округлялась бы по-разному, и свёрнутый остров возвращался
+        // на пункт уже или шире, чем был.
+        let target = NSRect(x: (screen.midX + model.centerShift - size.width / 2).rounded(), y: top - size.height,
+                            width: size.width, height: size.height)
+        let shapeTarget = ShapeRect(x: target.minX - screen.minX, y: screen.maxY - target.maxY, width: size.width, height: size.height,
+                                    radius: model.cornerRadius, topRadius: model.topRadius)
         let notchFrame = NSRect(x: screen.midX - geometry.notchWidth / 2, y: screen.maxY - geometry.notchHeight, width: geometry.notchWidth, height: geometry.notchHeight)
         switch model.mode {
         case .collapsed:
@@ -182,11 +192,11 @@ final class IslandPanelController {
             // столов, и новый показ его на остальные не возвращает (2026-11-12 так пропадали список значков и мини-знак).
             panel.contentView = NSView()
             panel = IslandPanel()
-            panel.contentView = host
+            panel.contentView = container
             // Первое появление: из выреза в нужный размер.
-            panel.setFrame(target, display: true)
+            place(target, on: screen)
             // Окно под вырезом (раскрытый список): панель вырастает из нижнего края выреза, а не из него самого.
-            let notch = ShapeRect(x: (size.width - geometry.notchWidth) / 2, width: geometry.notchWidth,
+            let notch = ShapeRect(x: shapeTarget.x + (size.width - geometry.notchWidth) / 2, y: shapeTarget.y, width: geometry.notchWidth,
                                   height: model.topInset > 0 ? 0 : geometry.notchHeight, radius: 11)
             model.shape = reduceMotion ? shapeTarget : notch
             panel.orderFrontRegardless()
@@ -201,26 +211,24 @@ final class IslandPanelController {
         // раскрытие совпадает с ним. Прыжок фигуры без пружины посреди прежней анимации SwiftUI не показывает: чёрное сжимается
         // дальше, а подвал списка рисуется без подложки или остров застревает свёрнутым.
         if reduceMotion || (old == target && model.shape == shapeTarget) {
-            panel.setFrame(target, display: true)
+            place(target, on: screen)
             model.shape = shapeTarget
             return
         }
-        // Окно = объединение, фигура пока на прежнем месте — прыжка нет; следующим проходом пружина ведёт её к новой.
-        let union = old.union(target)
-        let oldShape = model.shape
-        model.shape = ShapeRect(x: old.minX - union.minX + oldShape.x, y: union.maxY - old.maxY + oldShape.y, width: oldShape.width,
-                                height: oldShape.height, radius: oldShape.radius, topRadius: oldShape.topRadius)
-        panel.setFrame(union, display: true)
-        let moved = ShapeRect(x: target.minX - union.minX, y: union.maxY - target.maxY, width: target.width, height: target.height,
-                              radius: model.cornerRadius, topRadius: model.topRadius)
-        DispatchQueue.main.async { [self] in withAnimation(spring) { model.shape = moved } }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.panel.setFrame(target, display: true)
-            self.model.shape = shapeTarget      // та же картинка: окно сдвинулось ровно на смещение фигуры
-        }
+        // Окно = объединение старой и новой фигуры; фигура задана от угла экрана и при этом не сдвигается, пружина ведёт её
+        // от того места, где она нарисована.
+        place(old.union(target), on: screen)
+        withAnimation(spring) { model.shape = shapeTarget }
+        let work = DispatchWorkItem { [weak self] in self?.place(target, on: screen) }
         settleWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+    }
+
+    /// Поставить окно и сдвинуть вид в нём так, чтобы его левый верхний угол оставался в углу экрана. Вид доходит только
+    /// до правого нижнего угла окна: размером с экран он держал бы лишние ~24 МБ под картинку, которой не видно.
+    private func place(_ frame: NSRect, on screen: NSRect) {
+        host.frame = NSRect(x: screen.minX - frame.minX, y: 0, width: frame.maxX - screen.minX, height: screen.maxY - frame.minY)
+        panel.setFrame(frame, display: true)
     }
 
     /// Убрать остров: фигура сжимается в вырез, потом окно скрывается.
