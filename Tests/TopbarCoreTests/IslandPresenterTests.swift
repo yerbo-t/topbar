@@ -304,7 +304,7 @@ final class IslandPresenterTests: XCTestCase {
         p.setKeepingAwake(true)
         XCTAssertEqual(p.mode, .collapsed, "режим включён — остров виден и без сессий: по нему видно, что Mac не уснёт")
         p.setList(open: true)
-        XCTAssertEqual(p.mode, .list, "список открывается и без сессий: в его подвале кнопка, которой режим выключают")
+        XCTAssertEqual(p.mode, .list, "остров раскрывается и без сессий: там кнопка, которой режим выключают")
     }
 
     func testIslandHidesWhenKeepingAwakeIsTurnedOff() {

@@ -217,18 +217,20 @@ struct ListView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 10) {
             ForEach(Array(model.presenter.listSummaryChips.enumerated()), id: \.offset) { _, chip in
                 HStack(spacing: 6) {
                     StatusDot(status: chip.status)
                     Text(chip.text).lineLimit(1)
                 }
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
+            // Со всеми четырьмя статусами шапка впритык: уступают слова сводки, а не подписи кнопок.
             HStack(spacing: 6) {
                 AwakeButton(model: model)
                 Button("Свернуть") { model.collapse() }.buttonStyle(QuietButtonStyle(compact: true))
             }
+            .fixedSize()
         }
         .font(.system(size: 12, weight: .medium))
         .foregroundStyle(Color(white: 0.85))
