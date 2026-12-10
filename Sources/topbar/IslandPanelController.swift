@@ -28,6 +28,9 @@ final class IslandPanelController {
     /// не трогает, и пружине SwiftUI нечего пересчитывать.
     private let host: NSHostingView<IslandView>
     private let container = NSView()
+    /// Шея раскрытого списка — вогнутые уголки у выреза — лежит в строке меню, куда окно списка не заходит: прозрачная часть
+    /// окна перехватывала бы клики по меню. Поэтому, когда переход закончился, её рисует своё окно, которое кликов не принимает.
+    private var neckPanel: IslandPanel?
     private let model: IslandViewModel
 
     init(model: IslandViewModel) {
@@ -170,8 +173,6 @@ final class IslandPanelController {
         // на пункт уже или шире, чем был.
         let target = NSRect(x: (screen.midX + model.centerShift - size.width / 2).rounded(), y: top - size.height,
                             width: size.width, height: size.height)
-        let shapeTarget = ShapeRect(x: target.minX - screen.minX, y: screen.maxY - target.maxY, width: size.width, height: size.height,
-                                    radius: model.cornerRadius, topRadius: model.topRadius)
         let notchFrame = NSRect(x: screen.midX - geometry.notchWidth / 2, y: screen.maxY - geometry.notchHeight, width: geometry.notchWidth, height: geometry.notchHeight)
         switch model.mode {
         case .collapsed:
@@ -184,6 +185,12 @@ final class IslandPanelController {
         default:
             hoverFrames = [target]
         }
+        let body = span(target, on: screen)
+        let notch = span(notchFrame, on: screen)
+        let isList = model.mode == .list
+        let figure = IslandFigure(rest: stripFrame.intersects(notchFrame) ? span(stripFrame, on: screen) : notch,
+                                  neck: isList ? notch : body, body: body, shoulder: geometry.notchHeight,
+                                  drop: screen.maxY - geometry.notchHeight - target.minY, radius: model.cornerRadius)
         watchPointer(true)
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
@@ -194,14 +201,14 @@ final class IslandPanelController {
             panel = IslandPanel()
             panel.contentView = container
             // Первое появление: из выреза в нужный размер.
-            place(target, on: screen)
-            // Окно под вырезом (раскрытый список): панель вырастает из нижнего края выреза, а не из него самого.
-            let notch = ShapeRect(x: shapeTarget.x + (size.width - geometry.notchWidth) / 2, y: shapeTarget.y, width: geometry.notchWidth,
-                                  height: model.topInset > 0 ? 0 : geometry.notchHeight, radius: 11)
-            model.shape = reduceMotion ? shapeTarget : notch
+            place(reduceMotion ? target : target.union(notchFrame), on: screen)
+            model.figure = reduceMotion ? figure : IslandFigure(rest: notch, neck: notch, body: notch, shoulder: geometry.notchHeight, drop: 0, radius: 11)
             panel.orderFrontRegardless()
-            if !reduceMotion {
-                DispatchQueue.main.async { [self] in withAnimation(spring) { model.shape = shapeTarget } }
+            if reduceMotion {
+                settle(target, figure, on: screen)
+            } else {
+                DispatchQueue.main.async { [self] in withAnimation(spring) { model.figure = figure } }
+                settleLater(target, figure, on: screen)
             }
             return
         }
@@ -210,18 +217,55 @@ final class IslandPanelController {
         // Окно на месте — ещё не значит, что фигура на месте: пока список сворачивается, окно остаётся большим, и повторное
         // раскрытие совпадает с ним. Прыжок фигуры без пружины посреди прежней анимации SwiftUI не показывает: чёрное сжимается
         // дальше, а подвал списка рисуется без подложки или остров застревает свёрнутым.
-        if reduceMotion || (old == target && model.shape == shapeTarget) {
-            place(target, on: screen)
-            model.shape = shapeTarget
+        if reduceMotion || (old == target && model.figure == figure) {
+            model.figure = figure
+            settle(target, figure, on: screen)
             return
         }
         // Окно = объединение старой и новой фигуры; фигура задана от угла экрана и при этом не сдвигается, пружина ведёт её
         // от того места, где она нарисована.
         place(old.union(target), on: screen)
-        withAnimation(spring) { model.shape = shapeTarget }
-        let work = DispatchWorkItem { [weak self] in self?.place(target, on: screen) }
+        withAnimation(spring) { model.figure = figure }
+        if !isList { removeNeck() }
+        settleLater(target, figure, on: screen)
+    }
+
+    private func span(_ frame: NSRect, on screen: NSRect) -> IslandFigure.Span {
+        IslandFigure.Span(x: frame.minX - screen.minX, width: frame.width)
+    }
+
+    private func settleLater(_ target: NSRect, _ figure: IslandFigure, on screen: NSRect) {
+        let work = DispatchWorkItem { [weak self] in self?.settle(target, figure, on: screen) }
         settleWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+    }
+
+    /// Переход закончился: окно сжимается до итоговой рамки, а шею списка показывает отдельное окно.
+    private func settle(_ target: NSRect, _ figure: IslandFigure, on screen: NSRect) {
+        if figure.neck == figure.body { removeNeck() } else { showNeck(figure, on: screen) }
+        place(target, on: screen)
+    }
+
+    private func showNeck(_ figure: IslandFigure, on screen: NSRect) {
+        let frame = NSRect(x: screen.minX + figure.neck.x - IslandFigure.fillet, y: screen.maxY - figure.shoulder,
+                           width: figure.neck.width + 2 * IslandFigure.fillet, height: figure.shoulder)
+        guard neckPanel?.frame != frame else { return }
+        neckPanel?.orderOut(nil)
+        let neck = IslandPanel()
+        neck.ignoresMouseEvents = true
+        let view = NSHostingView(rootView: IslandOutline(figure: figure).fill(Color.black).offset(x: screen.minX - frame.minX))
+        view.sizingOptions = []
+        neck.contentView = view
+        neck.setFrame(frame, display: true)
+        neck.orderFrontRegardless()
+        neckPanel = neck
+    }
+
+    /// Шею убираем чуть позже начала перехода: к этому времени её уже рисует окно острова, и уголки не мигают.
+    private func removeNeck() {
+        guard let neck = neckPanel else { return }
+        neckPanel = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { neck.orderOut(nil) }
     }
 
     /// Поставить окно и сдвинуть вид в нём так, чтобы его левый верхний угол оставался в углу экрана. Вид доходит только
@@ -234,19 +278,24 @@ final class IslandPanelController {
     /// Убрать остров: фигура сжимается в вырез, потом окно скрывается.
     private func hide() {
         guard panel.isVisible else { return }
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || model.geometry == nil {
+        guard let geometry = model.geometry else {
             panel.orderOut(nil)
+            removeNeck()
             return
         }
-        let notchWidth = model.geometry?.notchWidth ?? 200
-        let notchHeight = model.geometry?.notchHeight ?? 32
-        let current = model.shape
-        // Окно под вырезом (остров прятался из раскрытого списка): панель втягивается к его нижнему краю.
-        let isBelowNotch = model.geometry.map { panel.frame.maxY < $0.screen.frame.maxY - 1 } ?? false
-        withAnimation(spring) {
-            model.shape = ShapeRect(x: current.x + (current.width - notchWidth) / 2, y: current.y, width: notchWidth,
-                                    height: isBelowNotch ? 0 : notchHeight, radius: 11)
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            panel.orderOut(nil)
+            removeNeck()
+            return
         }
+        let screen = geometry.screen.frame
+        let notchFrame = NSRect(x: screen.midX - geometry.notchWidth / 2, y: screen.maxY - geometry.notchHeight, width: geometry.notchWidth, height: geometry.notchHeight)
+        let notch = span(notchFrame, on: screen)
+        place(panel.frame.union(notchFrame), on: screen)
+        withAnimation(spring) {
+            model.figure = IslandFigure(rest: notch, neck: notch, body: notch, shoulder: geometry.notchHeight, drop: 0, radius: 11)
+        }
+        removeNeck()
         let work = DispatchWorkItem { [weak self] in self?.panel.orderOut(nil) }
         settleWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
