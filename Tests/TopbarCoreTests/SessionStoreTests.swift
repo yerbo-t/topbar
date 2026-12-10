@@ -105,6 +105,21 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertEqual(status(), .done)
     }
 
+    func testInterruptOlderThanTheLastEventIsIgnored() {
+        store.apply(Fx.msg("UserPromptSubmit"), now: now)
+        XCTAssertFalse(store.interrupt(sessionId: "s1", at: now.addingTimeInterval(-1)), "прервана была прошлая реплика")
+        XCTAssertEqual(status(), .working)
+
+        XCTAssertTrue(store.interrupt(sessionId: "s1", at: now.addingTimeInterval(1)))
+        XCTAssertEqual(status(), .idle)
+    }
+
+    func testInterruptDoesNotTouchAFinishedSession() {
+        store.apply(Fx.msg("Stop"), now: now)
+        XCTAssertFalse(store.interrupt(sessionId: "s1", at: now.addingTimeInterval(1)))
+        XCTAssertEqual(status(), .done)
+    }
+
     func testSweepQuietOnlyWhenNoToolRunning() {
         store.apply(Fx.msg("UserPromptSubmit"), now: now)
         let later = now.addingTimeInterval(601)

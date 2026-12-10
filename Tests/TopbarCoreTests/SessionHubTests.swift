@@ -221,6 +221,50 @@ final class SessionHubTests: XCTestCase {
         XCTAssertEqual(hub.snapshot().first?.queue.count, 0)
     }
 
+    /// Сессия с журналом, прерванная в момент `interruptedAt`.
+    func makeHub(path: String, interruptedAt: @escaping () -> Date?) -> SessionHub {
+        SessionHub(socketPath: path, livenessInterval: 3600, branchProvider: { _ in "main" }, nameProvider: { _ in nil },
+                   lastInterrupt: { $0 == "/log/s1.jsonl" ? interruptedAt() : nil })
+    }
+
+    func testEscInTheDialogMakesTheSessionIdle() throws {
+        let path = Fx.socketPath()
+        let hub = makeHub(path: path, interruptedAt: { Date() })
+        try hub.start()
+        defer { hub.stop() }
+        _ = bridge(hook("UserPromptSubmit", extra: ["transcript_path": "/log/s1.jsonl"]), path: path)
+        let fd = try openRequest(path, id: "killed")
+        waitUntil { hub.snapshot().first?.status == .waitingPermission }
+        close(fd)
+        waitUntil { hub.snapshot().first?.status == .idle }
+        XCTAssertEqual(hub.snapshot().first?.status, .idle)
+        XCTAssertEqual(hub.snapshot().first?.currentAction, "Прервано")
+    }
+
+    func testEscWhileThinkingMakesTheSessionIdleAtTheNextCheck() throws {
+        let path = Fx.socketPath()
+        let hub = makeHub(path: path, interruptedAt: { Date() })
+        try hub.start()
+        defer { hub.stop() }
+        _ = bridge(hook("UserPromptSubmit", extra: ["transcript_path": "/log/s1.jsonl"]), path: path)
+        XCTAssertEqual(hub.snapshot().first?.status, .working)
+        hub.tickNow()
+        XCTAssertEqual(hub.snapshot().first?.status, .idle)
+    }
+
+    func testOpenDialogIsNotInterrupted() throws {
+        let path = Fx.socketPath()
+        let hub = makeHub(path: path, interruptedAt: { Date() })
+        try hub.start()
+        defer { hub.stop() }
+        _ = bridge(hook("UserPromptSubmit", extra: ["transcript_path": "/log/s1.jsonl"]), path: path)
+        let fd = try openRequest(path, id: "open")
+        defer { close(fd) }
+        waitUntil { hub.snapshot().first?.status == .waitingPermission }
+        hub.tickNow()
+        XCTAssertEqual(hub.snapshot().first?.status, .waitingPermission)
+    }
+
     func testBridgeTimeoutKeepsTheSessionWaiting() throws {
         // Хук истёк по сроку, а диалог в Claude Code ещё открыт.
         let path = Fx.socketPath()

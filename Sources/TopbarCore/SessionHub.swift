@@ -35,6 +35,7 @@ public final class SessionHub {
     private let bridgeGivesUpAfter: TimeInterval
     private let childCommandLines: (Int32) -> [Int32: String]
     private let approvalCheckInterval: TimeInterval
+    private let lastInterrupt: (String) -> Date?
     /// Запросы Bash, ждущие ответа: какие дочерние процессы были у сессии, когда запрос пришёл. Новая оболочка с той же
     /// командой — ответ «да» дан в самом Claude Code.
     private var childrenAtRequest: [String: Set<Int32>] = [:]
@@ -52,7 +53,8 @@ public final class SessionHub {
         },
         bridgeGivesUpAfter: TimeInterval = 590,
         childCommandLines: @escaping (Int32) -> [Int32: String] = ProcessProbe.childCommandLines(of:),
-        approvalCheckInterval: TimeInterval = 1
+        approvalCheckInterval: TimeInterval = 1,
+        lastInterrupt: @escaping (String) -> Date? = InterruptReader.lastInterrupt(at:)
     ) {
         self.store = SessionStore(branchProvider: branchProvider, nameProvider: nameProvider)
         self.livenessInterval = livenessInterval
@@ -62,6 +64,7 @@ public final class SessionHub {
         self.bridgeGivesUpAfter = bridgeGivesUpAfter
         self.childCommandLines = childCommandLines
         self.approvalCheckInterval = approvalCheckInterval
+        self.lastInterrupt = lastInterrupt
         self.server = SocketServer(path: socketPath, queue: queue) { [weak self] msg, channel in
             self?.handle(msg, channel)
         }
@@ -244,9 +247,24 @@ public final class SessionHub {
         childrenAtRequest[requestId] = nil
         if let request = pendingRequest(requestId), Date().timeIntervalSince(request.receivedAt) < bridgeGivesUpAfter {
             store.resolve(requestId: requestId)
+            checkInterrupt(request.sessionId)
             notifyChange()
+            // Журнал Claude Code дописывает с задержкой: записи о прерывании в этот миг может ещё не быть.
+            queue.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self, self.checkInterrupt(request.sessionId) else { return }
+                self.notifyChange()
+            }
         }
         emit { self.onRequestClosed?(requestId) }
+    }
+
+    /// Не прервал ли владелец сессию. Пока мост держит её запрос, диалог в Claude Code ещё открыт — прерывания не было.
+    @discardableResult
+    private func checkInterrupt(_ sessionId: String) -> Bool {
+        guard let s = store.sessions[sessionId], s.status == .working || s.status == .waitingPermission,
+              !s.queue.contains(where: { channels[$0.requestId] != nil }),
+              let path = s.transcriptPath, let date = lastInterrupt(path) else { return false }
+        return store.interrupt(sessionId: sessionId, at: date)
     }
 
     private func pendingRequest(_ requestId: String) -> PermissionRequest? {
@@ -302,6 +320,7 @@ public final class SessionHub {
             remove(sessionId: s.sessionId)
             changed = true
         }
+        for id in store.sessions.keys where checkInterrupt(id) { changed = true }
         if !store.sweepQuiet(now: Date(), staleToolAfter: staleToolAfter, hasChildProcess: hasChildProcess).isEmpty { changed = true }
         if changed { notifyChange() }
     }
