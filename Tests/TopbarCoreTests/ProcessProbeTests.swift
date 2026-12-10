@@ -30,6 +30,16 @@ final class ProcessProbeTests: XCTestCase {
         XCTAssertFalse(ProcessProbe.isAlive(pid: pid, startedAt: start))
     }
 
+    func testChildCommandLineKeepsArgumentsWithSpacesAndNewlines() throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 30\ntrue # вторая строка"]
+        try p.run()
+        defer { p.terminate() }
+        let lines = ProcessProbe.childCommandLines(of: getpid())
+        XCTAssertEqual(lines[p.processIdentifier], "/bin/sh -c sleep 30\ntrue # вторая строка")
+    }
+
     func testAncestorLookup() throws {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sleep")

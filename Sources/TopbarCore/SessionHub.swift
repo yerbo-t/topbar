@@ -30,6 +30,15 @@ public final class SessionHub {
     private let livenessInterval: TimeInterval
     private let hasChildProcess: (Session) -> Bool
     private let staleToolAfter: TimeInterval
+    /// Мост, ушедший раньше этого срока, убит самим Claude Code (в его диалоге нажали Esc): запрос решён там. Позже — истёк
+    /// хук (600 с в `HookInstaller`, тот же срок у моста), а диалог в Claude Code ещё открыт.
+    private let bridgeGivesUpAfter: TimeInterval
+    private let childCommandLines: (Int32) -> [Int32: String]
+    private let approvalCheckInterval: TimeInterval
+    /// Запросы Bash, ждущие ответа: какие дочерние процессы были у сессии, когда запрос пришёл. Новая оболочка с той же
+    /// командой — ответ «да» дан в самом Claude Code.
+    private var childrenAtRequest: [String: Set<Int32>] = [:]
+    private var approvalTimer: DispatchSourceTimer?
 
     public init(
         socketPath: String,
@@ -38,13 +47,21 @@ public final class SessionHub {
         callbackQueue: DispatchQueue = DispatchQueue(label: "topbar.hub.callbacks"),
         branchProvider: @escaping (String) -> String? = BranchReader.branch(at:),
         nameProvider: @escaping (String) -> String? = SessionNameReader().name(at:),
-        hasChildProcess: @escaping (Session) -> Bool = { $0.pid <= 0 || !ProcessProbe.childPids(of: $0.pid).isEmpty }
+        hasChildProcess: @escaping (Session) -> Bool = {
+            $0.pid <= 0 || ProcessProbe.childCommandLines(of: $0.pid).values.contains(where: BashLaunch.isToolShell)
+        },
+        bridgeGivesUpAfter: TimeInterval = 590,
+        childCommandLines: @escaping (Int32) -> [Int32: String] = ProcessProbe.childCommandLines(of:),
+        approvalCheckInterval: TimeInterval = 1
     ) {
         self.store = SessionStore(branchProvider: branchProvider, nameProvider: nameProvider)
         self.livenessInterval = livenessInterval
         self.staleToolAfter = staleToolAfter
         self.callbackQueue = callbackQueue
         self.hasChildProcess = hasChildProcess
+        self.bridgeGivesUpAfter = bridgeGivesUpAfter
+        self.childCommandLines = childCommandLines
+        self.approvalCheckInterval = approvalCheckInterval
         self.server = SocketServer(path: socketPath, queue: queue) { [weak self] msg, channel in
             self?.handle(msg, channel)
         }
@@ -62,6 +79,10 @@ public final class SessionHub {
     public func stop() {
         timer?.cancel()
         timer = nil
+        queue.sync {
+            approvalTimer?.cancel()
+            approvalTimer = nil
+        }
         server.stop()
     }
 
@@ -184,6 +205,10 @@ public final class SessionHub {
                 channels[request.requestId] = channel
                 channel.onClose = { [weak self] in self?.channelClosed(request.requestId) }
                 toOpen = (request, session)
+                if request.toolName == "Bash", session.pid > 0 {
+                    childrenAtRequest[request.requestId] = Set(childCommandLines(session.pid).keys)
+                    watchApprovals()
+                }
             } else {
                 channel.send(.none) // вопрос без кнопок или запрос не попал в автомат
             }
@@ -216,7 +241,49 @@ public final class SessionHub {
     /// Мост отключился (хук истёк, процесс убит): кнопки на карточке уже бесполезны.
     private func channelClosed(_ requestId: String) {
         guard channels.removeValue(forKey: requestId) != nil else { return }
+        childrenAtRequest[requestId] = nil
+        if let request = pendingRequest(requestId), Date().timeIntervalSince(request.receivedAt) < bridgeGivesUpAfter {
+            store.resolve(requestId: requestId)
+            notifyChange()
+        }
         emit { self.onRequestClosed?(requestId) }
+    }
+
+    private func pendingRequest(_ requestId: String) -> PermissionRequest? {
+        store.sessions.values.lazy.compactMap { $0.queue.first { $0.requestId == requestId } }.first
+    }
+
+    /// Раз в `approvalCheckInterval`, пока есть запросы Bash: не запустил ли Claude Code команду сам (ответ дан в его диалоге).
+    private func watchApprovals() {
+        guard approvalTimer == nil else { return }
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + approvalCheckInterval, repeating: approvalCheckInterval, leeway: .milliseconds(200))
+        t.setEventHandler { [weak self] in self?.checkApprovals() }
+        t.resume()
+        approvalTimer = t
+    }
+
+    private func checkApprovals() {
+        for (requestId, before) in childrenAtRequest {
+            guard channels[requestId] != nil, let request = pendingRequest(requestId),
+                  let pid = store.sessions[request.sessionId]?.pid else {
+                childrenAtRequest[requestId] = nil
+                continue
+            }
+            let started = childCommandLines(pid).contains { child, line in
+                !before.contains(child) && BashLaunch.isRunning(request.detail, commandLine: line)
+            }
+            guard started else { continue }
+            childrenAtRequest[requestId] = nil
+            channels.removeValue(forKey: requestId)?.send(.none)
+            store.resolve(requestId: requestId)
+            notifyChange()
+            emit { self.onRequestClosed?(requestId) }
+        }
+        if childrenAtRequest.isEmpty {
+            approvalTimer?.cancel()
+            approvalTimer = nil
+        }
     }
 
     /// Убрать сессию; её открытые запросы возвращаются в терминал («без решения»).
