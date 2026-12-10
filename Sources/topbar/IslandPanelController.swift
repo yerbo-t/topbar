@@ -247,8 +247,9 @@ final class IslandPanelController {
     }
 
     private func showNeck(_ figure: IslandFigure, on screen: NSRect) {
+        // Целые пункты: вырез может начинаться с половины пункта, а окно система округлит сама, и шея съехала бы на пиксель.
         let frame = NSRect(x: screen.minX + figure.neck.x - IslandFigure.fillet, y: screen.maxY - figure.shoulder,
-                           width: figure.neck.width + 2 * IslandFigure.fillet, height: figure.shoulder)
+                           width: figure.neck.width + 2 * IslandFigure.fillet, height: figure.shoulder).integral
         guard neckPanel?.frame != frame else { return }
         neckPanel?.orderOut(nil)
         let neck = IslandPanel()
