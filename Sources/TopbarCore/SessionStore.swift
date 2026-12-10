@@ -211,6 +211,20 @@ public struct SessionStore {
         sessions[sessionId] = s
     }
 
+    /// Владелец прервал Claude (время — из журнала сессии): сессия простаивает. Прерывание старше последнего события
+    /// относится к прошлой реплике, после него сессия уже пошла дальше.
+    @discardableResult
+    public mutating func interrupt(sessionId: String, at date: Date) -> Bool {
+        guard var s = sessions[sessionId], s.status == .working || s.status == .waitingPermission,
+              date > s.lastEventAt else { return false }
+        s.queue = []
+        s.running = []
+        s.status = .idle
+        s.currentAction = "Прервано"
+        sessions[sessionId] = s
+        return true
+    }
+
     /// Сессия «работает», а событий нет:
     /// - инструментов нет и тишина дольше `quietAfter` → «простаивает»;
     /// - идут только `Bash`, тишина дольше `staleToolAfter` и у процесса сессии нет оболочки с командой
