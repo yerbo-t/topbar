@@ -54,6 +54,36 @@ public enum ProcessProbe {
         return nil
     }
 
+    /// Командные строки дочерних процессов: pid → аргументы через пробел (перевод строки внутри аргумента сохраняется).
+    public static func childCommandLines(of pid: Int32) -> [Int32: String] {
+        var lines: [Int32: String] = [:]
+        for child in childPids(of: pid) {
+            if let line = commandLine(of: child) { lines[child] = line }
+        }
+        return lines
+    }
+
+    private static func commandLine(of pid: Int32) -> String? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 4 else { return nil }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0, size > 4 else { return nil }
+        // Устройство буфера: argc, путь к исполняемому файлу, нули выравнивания, затем argc строк, каждая с нулём на конце.
+        let argc = buffer.withUnsafeBytes { $0.load(as: Int32.self) }
+        var i = 4
+        while i < size, buffer[i] != 0 { i += 1 }
+        while i < size, buffer[i] == 0 { i += 1 }
+        var args: [String] = []
+        while args.count < argc, i < size {
+            let start = i
+            while i < size, buffer[i] != 0 { i += 1 }
+            args.append(String(decoding: buffer[start..<i], as: UTF8.self))
+            i += 1
+        }
+        return args.joined(separator: " ")
+    }
+
     /// Дочерние процессы (по таблице процессов; для интервала в секунды этого достаточно).
     public static func childPids(of pid: Int32) -> [Int32] {
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_ALL]

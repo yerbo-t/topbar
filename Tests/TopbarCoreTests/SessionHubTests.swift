@@ -192,6 +192,89 @@ final class SessionHubTests: XCTestCase {
         XCTAssertEqual(hub.snapshot().first?.status, .waitingPermission, "диалог остался в терминале")
     }
 
+    // MARK: ответ дан в самом Claude Code
+
+    /// Запрос Bash от «моста», которым тест управляет сам: вернуть сокет, чтобы закрыть его, когда нужно.
+    func openRequest(_ path: String, id: String) throws -> Int32 {
+        let fd = try XCTUnwrap(SocketClient.connect(path: path, timeout: 1))
+        let msg = BridgeMessage(requestId: id, event: HookEvent("PermissionRequest", sessionId: "s1", cwd: "/work/topbar",
+                                                                toolName: "Bash", toolInput: Fx.bash("mkdir x")), pid: getpid())
+        XCTAssertTrue(SocketClient.writeAll(fd, try Wire.encode(msg)))
+        XCTAssertNotNil(SocketClient.readLine(fd, timeout: 1))
+        return fd
+    }
+
+    func testBridgeGoneEarlyMeansAnsweredInClaudeCode() throws {
+        // Esc в диалоге Claude Code убивает хук сразу, и других событий о запросе не будет.
+        let path = Fx.socketPath()
+        let hub = makeHub(path: path)
+        let closed = expectation(description: "closed")
+        hub.onRequestClosed = { _ in closed.fulfill() }
+        try hub.start()
+        defer { hub.stop() }
+        let fd = try openRequest(path, id: "killed")
+        waitUntil { hub.snapshot().first?.status == .waitingPermission }
+        close(fd)
+        wait(for: [closed], timeout: 2)
+        hub.flush()
+        XCTAssertEqual(hub.snapshot().first?.status, .working)
+        XCTAssertEqual(hub.snapshot().first?.queue.count, 0)
+    }
+
+    func testBridgeTimeoutKeepsTheSessionWaiting() throws {
+        // Хук истёк по сроку, а диалог в Claude Code ещё открыт.
+        let path = Fx.socketPath()
+        let hub = SessionHub(socketPath: path, livenessInterval: 3600, branchProvider: { _ in "main" }, bridgeGivesUpAfter: 0.2)
+        let closed = expectation(description: "closed")
+        hub.onRequestClosed = { _ in closed.fulfill() }
+        try hub.start()
+        defer { hub.stop() }
+        let fd = try openRequest(path, id: "expired")
+        Thread.sleep(forTimeInterval: 0.3)
+        close(fd)
+        wait(for: [closed], timeout: 2)
+        hub.flush()
+        XCTAssertEqual(hub.snapshot().first?.status, .waitingPermission)
+    }
+
+    func testShellOfTheRequestedCommandClosesTheCard() throws {
+        // «Да» в диалоге Claude Code хук не трогает: видно только, что запустилась оболочка с этой командой.
+        let path = Fx.socketPath()
+        let lock = NSLock()
+        var children: [Int32: String] = [:]
+        let hub = SessionHub(socketPath: path, livenessInterval: 3600, branchProvider: { _ in "main" },
+                             childCommandLines: { _ in lock.withLock { children } }, approvalCheckInterval: 0.05)
+        let closed = expectation(description: "closed")
+        hub.onRequestClosed = { _ in closed.fulfill() }
+        try hub.start()
+        defer { hub.stop() }
+        let pending = requestInBackground(path)
+        waitUntil { hub.snapshot().first?.queue.isEmpty == false }
+        lock.withLock { children = [77: "/bin/zsh -c source s.sh && eval 'mkdir x' && pwd -P >| /tmp/c"] }
+        wait(for: [closed, pending.done], timeout: 3)
+        XCTAssertEqual(pending.output(), .some(nil), "мосту — «без решения»: ответ уже дан")
+        hub.flush()
+        XCTAssertEqual(hub.snapshot().first?.status, .working)
+    }
+
+    func testShellRunningBeforeTheRequestDoesNotCloseTheCard() throws {
+        let path = Fx.socketPath()
+        let shell: [Int32: String] = [77: "/bin/zsh -c source s.sh && eval 'mkdir x' && pwd -P >| /tmp/c"]
+        let hub = SessionHub(socketPath: path, livenessInterval: 3600, branchProvider: { _ in "main" },
+                             childCommandLines: { _ in shell }, approvalCheckInterval: 0.05)
+        try hub.start()
+        defer { hub.stop() }
+        let pending = requestInBackground(path)
+        waitUntil { hub.snapshot().first?.queue.isEmpty == false }
+        Thread.sleep(forTimeInterval: 0.3)
+        hub.flush()
+        XCTAssertEqual(hub.snapshot().first?.status, .waitingPermission)
+        let id = try XCTUnwrap(hub.snapshot().first?.queue.first?.requestId)
+        hub.decide(requestId: id, allow: true)
+        wait(for: [pending.done], timeout: 3)
+        XCTAssertEqual(decision(pending.output() ?? nil), "allow")
+    }
+
     // MARK: убрать сессию из списка
 
     func testForgottenSessionLeavesTheListAndComesBackWithItsNextEvent() throws {
