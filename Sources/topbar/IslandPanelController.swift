@@ -111,7 +111,8 @@ final class IslandPanelController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let point = NSEvent.mouseLocation
-                let inside = self.stripFrame.contains(point) || self.listFrame.contains(point)
+                // У самого верхнего края экрана указатель сообщает высоту, равную верху полосы, а рамка её не включает.
+                let inside = self.stripFrame.insetBy(dx: 0, dy: -2).contains(point) || self.listFrame.contains(point)
                 guard inside != self.isPointerInside else { return }
                 self.isPointerInside = inside
                 self.model.hover(inside)
