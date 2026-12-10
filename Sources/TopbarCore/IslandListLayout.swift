@@ -21,6 +21,10 @@ public struct IslandListLayout: Equatable, Sendable {
     public static let tileGap: CGFloat = 6
     public static let messageGap: CGFloat = 8
     public static let collapseRow: CGFloat = 34
+    /// Лимиты Claude: верхняя строка списка; без списка — в панели, по строке на счётчик (в ряд два не влезают).
+    public static let usageRow: CGFloat = 30
+    public static let usageLine: CGFloat = 22
+    public static let usageGap: CGFloat = 8
     /// Остров вместе с вырезом не выше этой доли экрана; дальше список сессий прокручивается.
     public static let screenShare: CGFloat = 0.6
 
@@ -35,14 +39,15 @@ public struct IslandListLayout: Equatable, Sendable {
 
     public var scrolls: Bool { listContent > listViewport }
 
-    public static func make(groups: [ProjectGroup], hasPlayer: Bool, pinCount: Int, messageHeight: CGFloat = 0,
+    /// `usageMeters` — сколько счётчиков лимитов Claude показать (0–2).
+    public static func make(groups: [ProjectGroup], hasPlayer: Bool, pinCount: Int, messageHeight: CGFloat = 0, usageMeters: Int = 0,
                             notchHeight: CGFloat, screenHeight: CGFloat) -> IslandListLayout {
         let hasList = !groups.isEmpty
         let hasSide = hasPlayer || pinCount > 0
         var list: CGFloat = 0
         if hasList {
             let rows = groups.flatMap(\.sessions).reduce(CGFloat(0)) { $0 + ($1.isLarge ? largeRow : compactRow) }
-            list = headerHeight + rows + CGFloat(groups.count - 1) * groupGap
+            list = (usageMeters > 0 ? usageRow : 0) + headerHeight + rows + CGFloat(groups.count - 1) * groupGap
         }
         var side: CGFloat = 0
         if hasSide {
@@ -54,6 +59,7 @@ public struct IslandListLayout: Equatable, Sendable {
             }
             side = 2 * sidePad + (hasPlayer ? playerHeight : 0) + (hasPlayer && pinCount > 0 ? dividerHeight : 0) + pins
                 + (hasList ? 0 : collapseRow)
+            if !hasList, usageMeters > 0 { side += CGFloat(usageMeters) * usageLine + usageGap }
         }
         let room = max(0, (screenHeight * screenShare).rounded(.down) - notchHeight - pad - bottomPad)
         let viewport = min(list, max(room, side))

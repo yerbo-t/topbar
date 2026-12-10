@@ -1,7 +1,8 @@
 import SwiftUI
 import TopbarCore
 
-/// Панель слева в раскрытом списке: плеер, под ним закреплённые значки. Без сессий в ней же стоит «Свернуть»: шапки списка нет.
+/// Панель слева в раскрытом списке: плеер, под ним закреплённые значки. Без сессий в ней же стоят лимиты Claude и «Свернуть»:
+/// списка с его шапкой нет.
 struct SidePanelView: View {
     @ObservedObject var model: IslandViewModel
     let showsCollapse: Bool
@@ -10,6 +11,8 @@ struct SidePanelView: View {
         let m = IslandListLayout.self
         let hasPins = model.pinnedRowCount > 0
         VStack(alignment: .leading, spacing: 0) {
+            // Сессий нет — списка справа нет, и лимиты Claude переезжают сюда.
+            if showsCollapse, let usage = model.usage { UsageRow(usage: usage, isStacked: true) }
             if model.presenter.mediaActive { PlayerView(model: model) }
             if model.presenter.mediaActive, hasPins {
                 Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.vertical, (m.dividerHeight - 1) / 2)

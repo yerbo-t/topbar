@@ -279,7 +279,8 @@ final class IslandViewModel: ObservableObject {
         ears = computeEars()
         groups = ProjectGroup.make(presenter.sessions)
         listLayout = IslandListLayout.make(groups: groups, hasPlayer: presenter.mediaActive, pinCount: icons?.pinnedRow.count ?? 0,
-                                           messageHeight: pinMessageHeight, notchHeight: geometry?.notchHeight ?? 32,
+                                           messageHeight: pinMessageHeight, usageMeters: [usage?.fiveHour, usage?.sevenDay].compactMap { $0 }.count,
+                                           notchHeight: geometry?.notchHeight ?? 32,
                                            screenHeight: geometry?.screen.frame.height ?? 900)
         size = computeSize()
     }

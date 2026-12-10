@@ -14,8 +14,9 @@ final class IslandListLayoutTests: XCTestCase {
         return ProjectGroup.make(sessions)
     }
 
-    private func layout(_ groups: [ProjectGroup], player: Bool = true, pins: Int = 6, message: CGFloat = 0) -> IslandListLayout {
-        IslandListLayout.make(groups: groups, hasPlayer: player, pinCount: pins, messageHeight: message, notchHeight: 32, screenHeight: 982)
+    private func layout(_ groups: [ProjectGroup], player: Bool = true, pins: Int = 6, message: CGFloat = 0, usage: Int = 0) -> IslandListLayout {
+        IslandListLayout.make(groups: groups, hasPlayer: player, pinCount: pins, messageHeight: message, usageMeters: usage,
+                              notchHeight: 32, screenHeight: 982)
     }
 
     func testFullIslandIs880Wide() {
@@ -62,6 +63,19 @@ final class IslandListLayoutTests: XCTestCase {
         let noted = layout(groups(large: 0, compact: 1), player: false, pins: 4, message: 30)
         XCTAssertEqual(plain.height, 156, "6 + (28 + 20 + 8 + 86) + 8; два ряда плиток: 40 + 6 + 40")
         XCTAssertEqual(noted.height - plain.height, 38)
+    }
+
+    func testClaudeLimitsAreOneRowOnTopOfTheList() {
+        let plain = layout(groups(large: 3, compact: 5))
+        let limited = layout(groups(large: 3, compact: 5), usage: 2)
+        XCTAssertEqual(limited.listContent - plain.listContent, 30)
+        XCTAssertEqual(limited.height - plain.height, 30)
+    }
+
+    func testWithoutSessionsClaudeLimitsStackInThePanel() {
+        let plain = layout([], player: true, pins: 0)
+        XCTAssertEqual(layout([], player: true, pins: 0, usage: 2).height - plain.height, 52, "две строки по 22 и отступ 8")
+        XCTAssertEqual(layout([], player: true, pins: 0, usage: 1).height - plain.height, 30)
     }
 
     func testOddPinCountTakesAnExtraRow() {

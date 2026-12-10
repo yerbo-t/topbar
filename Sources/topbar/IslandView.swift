@@ -180,8 +180,9 @@ struct ListView: View {
         HStack(alignment: .top, spacing: m.gap) {
             if layout.hasSide { SidePanelView(model: model, showsCollapse: !layout.hasList).riseIn(0) }
             if layout.hasList {
-                // Шапка стоит над прокруткой: сводка и «Свернуть» видны всегда.
+                // Лимиты и шапка стоят над прокруткой: сводка и «Свернуть» видны всегда.
                 VStack(spacing: 0) {
+                    if let usage = model.usage { UsageRow(usage: usage) }
                     header
                     if layout.scrolls {
                         ScrollView(.vertical, showsIndicators: false) { projects }
