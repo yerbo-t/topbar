@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Combine
+import TopbarCore
 
 /// Прозрачное окно без рамки у выреза встроенного экрана. Размер и видимость следуют за состоянием острова.
 final class IslandPanel: NSPanel {
@@ -94,27 +95,24 @@ final class IslandPanelController {
         if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { event in MainActor.assumeIsolated(check); return event }) { clickMonitors.append(local) }
     }
 
-    /// Раскрытый список: «указатель на острове» — на панели или на полосе у выреза, где стоял свёрнутый остров. Наведение на
-    /// фигуру тут не годится: на вырезе фигуры нет, и список закрывался бы под указателем, который с выреза не уходил.
+    /// «Указатель на острове» узнаётся по его положению (`IslandHover`), а не наведением на фигуру: у раскрытого списка фигуры
+    /// на вырезе нет, и список закрывался бы под указателем, который с выреза не уходил.
     private var pointerTimer: Timer?
-    private var isPointerInside: Bool?
+    private var hover = IslandHover()
+    /// Где указатель считается «на острове»: свёрнутый остров и карточка — их рамка, раскрытый список — панель и полоса
+    /// у выреза, где стоял свёрнутый остров.
+    private var hoverFrames: [NSRect] = []
     private var stripFrame = NSRect.zero
-    private var listFrame = NSRect.zero
 
     private func watchPointer(_ on: Bool) {
         guard on != (pointerTimer != nil) else { return }
         pointerTimer?.invalidate()
         pointerTimer = nil
-        isPointerInside = nil
         guard on else { return }
+        hover.appeared(frames: hoverFrames, pointer: NSEvent.mouseLocation)
         let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                let point = NSEvent.mouseLocation
-                // У самого верхнего края экрана указатель сообщает высоту, равную верху полосы, а рамка её не включает.
-                let inside = self.stripFrame.insetBy(dx: 0, dy: -2).contains(point) || self.listFrame.contains(point)
-                guard inside != self.isPointerInside else { return }
-                self.isPointerInside = inside
+                guard let self, let inside = self.hover.sample(frames: self.hoverFrames, pointer: NSEvent.mouseLocation) else { return }
                 self.model.hover(inside)
             }
         }
@@ -135,8 +133,8 @@ final class IslandPanelController {
         if model.mode == .collapsed { model.refreshMenuBarSpace() }
         model.recomputeLayout()
         settleWork?.cancel()
-        watchPointer(model.mode == .list)
         guard let geometry = model.geometry, model.mode != .hidden else {
+            watchPointer(false)
             // Экран с вырезом на миг пропадает из списка при переходе между столами: остров сразу не прячем, а проверяем снова.
             // Спрятанного острова это касается так же: без повторной проверки первая сессия или карточка не появились бы
             // до следующего события.
@@ -162,13 +160,17 @@ final class IslandPanelController {
         let shapeTarget = ShapeRect(x: 0, width: size.width, height: size.height, radius: model.cornerRadius, topRadius: model.topRadius)
         let notchFrame = NSRect(x: screen.midX - geometry.notchWidth / 2, y: screen.maxY - geometry.notchHeight, width: geometry.notchWidth, height: geometry.notchHeight)
         switch model.mode {
-        case .collapsed: stripFrame = target
+        case .collapsed:
+            stripFrame = target
+            hoverFrames = [target]
         case .list:
-            listFrame = target
             // Свёрнутого острова перед этим не было (или он был на другом экране): полоса — сам вырез.
             if !stripFrame.intersects(notchFrame) { stripFrame = notchFrame }
-        default: break
+            hoverFrames = [stripFrame, target]
+        default:
+            hoverFrames = [target]
         }
+        watchPointer(true)
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
         if !panel.isVisible {

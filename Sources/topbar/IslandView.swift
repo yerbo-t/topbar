@@ -85,8 +85,6 @@ struct IslandView: View {
         .clipShape(outline)
         .offset(x: shape.x, y: shape.y)
         .foregroundStyle(.white)
-        // В раскрытом списке за указателем следит окно (`IslandPanelController.watchPointer`): на вырезе фигуры нет.
-        .onHover { if model.mode != .list { model.hover($0) } }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
