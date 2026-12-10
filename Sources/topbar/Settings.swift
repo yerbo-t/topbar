@@ -29,7 +29,7 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "setupGuideAutoOpenedAt") }
     }
 
-    /// На острове показывается ряд закреплённых значков строки меню.
+    /// На острове показываются закреплённые значки строки меню.
     static var showsPinnedRow: Bool {
         get { UserDefaults.standard.object(forKey: "showsPinnedRow") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "showsPinnedRow") }

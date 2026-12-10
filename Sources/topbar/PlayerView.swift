@@ -2,28 +2,26 @@ import AppKit
 import SwiftUI
 import TopbarCore
 
-/// Плеер на острове: крупная обложка, название, исполнитель, «эквалайзер», ход трека и три кнопки. Обложка с названием —
-/// кнопка: открывает приложение, откуда играет музыка.
+/// Плеер в панели раскрытого острова: обложка, название, исполнитель, «эквалайзер», ход трека и три кнопки. Обложка с
+/// названием — кнопка: открывает приложение, откуда играет музыка. Поля даёт панель.
 struct PlayerView: View {
     @ObservedObject var model: IslandViewModel
-    static let height: CGFloat = 164
 
     var body: some View {
         if let np = model.nowPlaying {
-            VStack(spacing: 12) {
+            VStack(spacing: 0) {
                 OpenSourceRow(model: model, np: np)
-                ProgressRow(model: model, np: np)
-                HStack(spacing: 34) {
+                ProgressRow(model: model, np: np).padding(.top, 12)
+                HStack(spacing: 26) {
                     Spacer(minLength: 0)
                     control("backward.fill", size: 15, label: "Предыдущий") { model.mediaPrevious() }
                     control(np.playing ? "pause.fill" : "play.fill", size: 22, label: np.playing ? "Пауза" : "Играть") { model.mediaToggle() }
                     control("forward.fill", size: 15, label: "Следующий") { model.mediaNext() }
                     Spacer(minLength: 0)
                 }
+                .padding(.top, 8)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 6)
-            .frame(height: Self.height, alignment: .top)
+            .frame(height: IslandListLayout.playerHeight, alignment: .top)
         }
     }
 
@@ -45,12 +43,12 @@ struct OpenSourceRow: View {
     var body: some View {
         let source = model.mediaSourceApp
         Button { model.openMediaSource() } label: {
-            HStack(spacing: 14) {
-                ArtworkView(image: model.artwork, size: 68, radius: 13)
+            HStack(spacing: 12) {
+                ArtworkView(image: model.artwork, size: 64, radius: 13)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(np.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    Text(np.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                     Text([np.artist, source?.localizedName].compactMap { $0 }.joined(separator: " · "))
-                        .font(.system(size: 12.5)).foregroundStyle(Look.muted).lineLimit(1)
+                        .font(.system(size: 12)).foregroundStyle(Look.muted).lineLimit(1)
                     EqualizerView(playing: np.playing, bars: 5).frame(width: 26, height: 14).padding(.top, 2)
                 }
                 Spacer(minLength: 8)
@@ -60,8 +58,8 @@ struct OpenSourceRow: View {
                         .foregroundStyle(hovering ? Color.white : Color(white: 0.5))
                 }
             }
-            .padding(6)
-            .background(RoundedRectangle(cornerRadius: 16).fill(hovering && source != nil ? Color.white.opacity(0.07) : .clear))
+            // Подсветка под курсором выступает за строку: поля вокруг обложки уже даёт панель.
+            .background(RoundedRectangle(cornerRadius: 16).fill(hovering && source != nil ? Color.white.opacity(0.07) : .clear).padding(-5))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -113,7 +111,7 @@ struct ProgressRow: View {
                         Spacer()
                         Text(Self.format(duration))
                     }
-                    .font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Color(white: 0.58))
+                    .font(.system(size: 11, design: .monospaced)).foregroundStyle(Color(white: 0.58))
                 }
             }
         }

@@ -93,6 +93,14 @@ public struct IslandPresenter {
         return active
     }
 
+    /// Сводка в шапке раскрытого списка: те же слова, что в ушах, но простаивающие считаются всегда — она заменяет «N сессий».
+    public var listSummaryChips: [SummaryChip] {
+        var counts: [SessionStatus: Int] = [:]
+        for s in sessions { counts[s.status, default: 0] += 1 }
+        let words: [(SessionStatus, String)] = [(.waitingPermission, "ждёт"), (.done, "готово"), (.working, "работает"), (.idle, "простаивает")]
+        return words.compactMap { status, word in counts[status].map { SummaryChip(status: status, count: $0, text: "\($0) \(word)") } }
+    }
+
     public var summaryParts: [(status: SessionStatus, text: String)] { summaryChips.map { ($0.status, $0.text) } }
 
     public var summaryText: String { summaryParts.map(\.text).joined(separator: " · ") }

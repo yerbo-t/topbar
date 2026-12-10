@@ -7,9 +7,12 @@ import TopbarCore
 /// Где и какого размера чёрная фигура острова внутри окна (окно на время перехода больше фигуры).
 struct ShapeRect: Equatable {
     var x: CGFloat
+    /// Отступ фигуры от верха окна: на время перехода окно покрывает и строку у выреза, и панель под ней.
+    var y: CGFloat = 0
     var width: CGFloat
     var height: CGFloat
     var radius: CGFloat
+    var topRadius: CGFloat = 0
 }
 
 /// Связывает хаб сессий с видом: хранит состояние острова и принимает действия владельца.
@@ -61,7 +64,7 @@ final class IslandViewModel: ObservableObject {
     private static let askLog = Logger(subsystem: "dev.topbar.app", category: "ask")
     private(set) var ask = AskDraft()
 
-    /// Значки строки меню: из них собирается ряд закреплённых над списком сессий (nil — не подключено).
+    /// Значки строки меню: из них собираются плитки закреплённых в панели острова (nil — не подключено).
     /// Лимиты Claude для верхнего ряда раскрытого острова (nil — не подключены или окна уже обнулились).
     private(set) var usage: ClaudeUsage?
     private var usageTask: Task<Void, Never>?
@@ -74,13 +77,14 @@ final class IslandViewModel: ObservableObject {
         }
     }
     private var iconsObserver: AnyCancellable?
-    private var lastPinnedRowHeight: CGFloat = 0
 
     let hub: SessionHub
     let system: SystemState
     var geometry: NotchGeometry?
     /// Вызывается после каждого изменения, которое может поменять размер окна.
     var onLayoutChange: (() -> Void)?
+    /// Кнопка «Изменить» у закреплённых значков: открыть настройку значков строки меню.
+    var onEditPins: (() -> Void)?
 
     init(hub: SessionHub, system: SystemState) {
         self.hub = hub
@@ -266,12 +270,28 @@ final class IslandViewModel: ObservableObject {
 
     // MARK: размеры
 
-    static let listWidth: CGFloat = 440
+    /// Раскрытый список: сессии по проектам и размеры панели. Считаются вместе с размером окна.
+    private(set) var groups: [ProjectGroup] = []
+    private(set) var listLayout = IslandListLayout.make(groups: [], hasPlayer: false, pinCount: 0, notchHeight: 32, screenHeight: 900)
 
     /// Пересчитать размеры; зовётся после каждого изменения состояния и смены экрана.
     func recomputeLayout() {
         ears = computeEars()
+        groups = ProjectGroup.make(presenter.sessions)
+        listLayout = IslandListLayout.make(groups: groups, hasPlayer: presenter.mediaActive, pinCount: icons?.pinnedRow.count ?? 0,
+                                           messageHeight: pinMessageHeight, usageMeters: [usage?.fiveHour, usage?.sevenDay].compactMap { $0 }.count,
+                                           notchHeight: geometry?.notchHeight ?? 32,
+                                           screenHeight: geometry?.screen.frame.height ?? 900)
         size = computeSize()
+    }
+
+    /// Высота строки «значок не открылся» под плитками: текст в ширину панели без полей.
+    private var pinMessageHeight: CGFloat {
+        guard let message = icons?.message else { return 0 }
+        let width = IslandListLayout.sideWidth - 2 * IslandListLayout.sidePad
+        let box = (message as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin],
+                                                     attributes: [.font: NSFont.systemFont(ofSize: 11)])
+        return ceil(box.height)
     }
 
     private func computeEars() -> EarLayout {
@@ -367,6 +387,10 @@ final class IslandViewModel: ObservableObject {
     /// Радиус нижних углов: у свёрнутого острова — как у выреза, у раскрытого — мягче.
     var cornerRadius: CGFloat { presenter.mode == .collapsed ? 11 : 28 }
 
+    /// На сколько окно острова отступает от верха экрана: раскрытый список висит под вырезом и строку меню не накрывает.
+    var topInset: CGFloat { presenter.mode == .list ? (geometry?.notchHeight ?? 32) : 0 }
+    var topRadius: CGFloat { presenter.mode == .list ? 22 : 0 }
+
     private func computeSize() -> CGSize {
         let notchH = geometry?.notchHeight ?? 32
         let notchW = geometry?.notchWidth ?? 200
@@ -376,11 +400,7 @@ final class IslandViewModel: ObservableObject {
         case .collapsed:
             return CGSize(width: notchW + ears.leftWidth + ears.rightWidth, height: notchH)
         case .list:
-            let rows = CGFloat(presenter.sessions.count)
-            let player = presenter.mediaActive ? PlayerView.height : 0
-            let pinned = PinnedRowMetrics.height(icons?.pinnedRow ?? [])
-            let limits = usage == nil ? 0 : UsageRow.height
-            return CGSize(width: Self.listWidth, height: notchH + 10 + limits + player + pinned + rows * 54 + 44)
+            return CGSize(width: listLayout.width, height: listLayout.height)
         case .card:
             guard let card = presenter.currentCard else { return .zero }
             let m = CardMetrics.self
@@ -463,17 +483,17 @@ final class IslandViewModel: ObservableObject {
 
     func dismissCard() { apply { $0.dismissCard() } }
 
-    // MARK: ряд закреплённых значков
+    // MARK: закреплённые значки
 
     var pinnedRowCount: Int { icons?.pinnedRow.count ?? 0 }
 
-    /// Значки или закреплённое поменялись. Содержимое ряда и подпись внизу обновляют сами (они следят за значками); остров
-    /// пересобирается, только если ряд сменил высоту (появился, исчез, перешёл на вторую строку).
+    /// Значки или закреплённое поменялись. Плитки и строка под ними обновляют себя сами (они следят за значками); остров
+    /// пересобирается, только если сменил размер (плиток стало больше или меньше рядов, появилась или ушла строка причины).
     private func iconsChanged() {
-        let height = PinnedRowMetrics.height(icons?.pinnedRow ?? [])
-        defer { lastPinnedRowHeight = height }
-        guard presenter.mode == .list, height != lastPinnedRowHeight else { return }
+        guard presenter.mode == .list else { return }
+        let before = size
         recomputeLayout()
+        guard size != before else { return }
         withAnimation(Look.reduceMotion ? nil : .easeOut(duration: 0.15)) { objectWillChange.send() }
         onLayoutChange?()
     }

@@ -18,7 +18,7 @@ final class MenuController: NSObject, NSMenuDelegate {
     }()
     private let hider = MenuBarHider()
     private let list = MenuBarListController()
-    /// Значки строки меню: их же показывает ряд закреплённых на острове.
+    /// Значки строки меню: их же показывают плитки закреплённых на острове.
     var iconModel: MenuBarListModel { list.model }
     /// Владелец включил или выключил плеер в меню.
     var onPlayerToggle: ((Bool) -> Void)?
@@ -153,6 +153,12 @@ final class MenuController: NSObject, NSMenuDelegate {
     func showSetupGuide() {
         list.hide()
         guide.show()
+    }
+
+    /// Настройка значков, открытая с острова (кнопка «Изменить» у закреплённых): то же окно, что по правому клику по знаку.
+    func showIconSettings() {
+        guard let frame = iconFrame else { return }
+        list.show(anchoredTo: frame)
     }
 
     private func showNothingToHide() {
