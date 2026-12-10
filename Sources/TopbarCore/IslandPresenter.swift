@@ -16,14 +16,19 @@ public struct IslandPresenter {
     public private(set) var listOpen = false
     /// Сейчас что-то играет (или только что поставлено на паузу): остров показывается и без сессий.
     public private(set) var mediaActive = false
+    /// Включён режим «не спать с закрытой крышкой»: остров показывается и без сессий — по нему видно, что Mac не уснёт.
+    public private(set) var isKeepingAwake = false
 
     public init() {}
 
     public var mode: IslandMode {
         if let id = currentCardId { return .card(requestId: id) }
-        if sessions.isEmpty && !mediaActive { return .hidden }
+        if !hasContent { return .hidden }
         return listOpen ? .list : .collapsed
     }
+
+    /// Есть что показать и без карточки: сессии, музыка или включённый режим «не спать».
+    private var hasContent: Bool { !sessions.isEmpty || mediaActive || isKeepingAwake }
 
     /// Первая карточка, запрос которой ещё существует.
     public var currentCardId: String? {
@@ -45,12 +50,17 @@ public struct IslandPresenter {
         self.sessions = sessions
         let live = Set(sessions.flatMap { $0.queue.map(\.requestId) })
         cardQueue.removeAll { !live.contains($0) }
-        if sessions.isEmpty && !mediaActive { listOpen = false }
+        if !hasContent { listOpen = false }
     }
 
     public mutating func setMedia(active: Bool) {
         mediaActive = active
-        if sessions.isEmpty && !active { listOpen = false }
+        if !hasContent { listOpen = false }
+    }
+
+    public mutating func setKeepingAwake(_ isOn: Bool) {
+        isKeepingAwake = isOn
+        if !hasContent { listOpen = false }
     }
 
     /// Появился запрос, который нужно показать сразу.
@@ -71,7 +81,7 @@ public struct IslandPresenter {
     }
 
     public mutating func toggleList() { listOpen.toggle() }
-    public mutating func setList(open: Bool) { listOpen = open && (!sessions.isEmpty || mediaActive) }
+    public mutating func setList(open: Bool) { listOpen = open && hasContent }
     public mutating func collapse() { listOpen = false }
 
     // MARK: сводка

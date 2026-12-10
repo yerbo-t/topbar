@@ -17,6 +17,7 @@ final class IslandViewModel: ObservableObject {
     private var pausedSince: Date?
     private var pauseTimer: DispatchWorkItem?
     let player = NowPlayingService()
+    let lidAwake = LidAwake()
     /// Фигура острова: меняется пружиной, пока окно больше неё (см. `IslandPanelController.layout`).
     @Published var figure = IslandFigure(rest: .init(x: 0, width: 0), neck: .init(x: 0, width: 0), body: .init(x: 0, width: 0),
                                         shoulder: 0, drop: 0, radius: 11)
@@ -119,6 +120,18 @@ final class IslandViewModel: ObservableObject {
             return
         }
         if Settings.playerEnabled { player.start() }
+    }
+
+    /// Включить или выключить режим «не спать с закрытой крышкой». Система не дала поставить запрет — режим остаётся выключенным.
+    func setKeepingAwake(_ isOn: Bool) {
+        if !isOn { lidAwake.turnOff() }
+        let isApplied = isOn && lidAwake.turnOn()
+        Settings.keepsAwakeWithLidClosed = isApplied
+        apply { $0.setKeepingAwake(isApplied) }
+    }
+
+    func startKeepingAwakeIfEnabled() {
+        if Settings.keepsAwakeWithLidClosed { setKeepingAwake(true) }
     }
 
     func setPlayerEnabled(_ on: Bool) {
@@ -286,6 +299,13 @@ final class IslandViewModel: ObservableObject {
 
     private func computeEars() -> EarLayout {
         // Только плеер, без сессий: слева обложка, справа «эквалайзер».
+        // Только режим «не спать», без сессий и музыки: слева его знак, справа пустая «крышка».
+        if presenter.isKeepingAwake, !presenter.mediaActive, presenter.summaryChips.isEmpty {
+            let width = EarLayout.minThumbEar
+            // Меню приложения вплотную к вырезу: знак уходит направо.
+            let leftWidth: CGFloat = (space.left ?? width) < width ? 0 : width
+            return EarLayout(style: .compact, left: [], right: [], leftWidth: leftWidth, rightWidth: min(width, availableRight ?? width))
+        }
         if presenter.mediaActive, presenter.summaryChips.isEmpty {
             let width: CGFloat = 42
             // Меню приложения вплотную к вырезу: обложка уходит направо, «эквалайзер» убирается.
@@ -644,10 +664,10 @@ final class IslandViewModel: ObservableObject {
         case .hidden:
             return ["hidden"]
         case .collapsed:
-            return ["collapsed", "\(ears.style)", "\(ears.leftWidth)", "\(ears.rightWidth)", "\(p.mediaActive)"]
+            return ["collapsed", "\(ears.style)", "\(ears.leftWidth)", "\(ears.rightWidth)", "\(p.mediaActive)", "\(p.isKeepingAwake)"]
                 + p.summaryParts.map { "\($0.status.rawValue):\($0.text)" }
         case .list:
-            return ["list", "\(p.mediaActive)", String(describing: usage)] + p.sessions.map {
+            return ["list", "\(p.mediaActive)", "\(p.isKeepingAwake)", String(describing: usage)] + p.sessions.map {
                 "\($0.sessionId)|\(String(describing: labels[$0.sessionId]))|\($0.status.rawValue)|\($0.currentAction)|\($0.hostApp ?? "")|\($0.queue.count)"
             }
         case .card(let id):

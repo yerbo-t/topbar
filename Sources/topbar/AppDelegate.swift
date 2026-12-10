@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         model.startPlayerIfEnabled()
+        model.startKeepingAwakeIfEnabled()
         // Пробный показ: системный Dock не трогается, закреплённое берётся из переданного файла настроек Dock.
         if let i = CommandLine.arguments.firstIndex(of: "--debug-dock-preview"), i + 1 < CommandLine.arguments.count {
             dock = DockController(island: model, isPreview: true)
@@ -112,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    func applicationWillTerminate(_ notification: Notification) { dock?.tiles.stop(); dock?.shutdown(); hub?.stop(); model?.player.stop() }
+    func applicationWillTerminate(_ notification: Notification) { dock?.tiles.stop(); dock?.shutdown(); hub?.stop(); model?.player.stop(); model?.lidAwake.turnOff() }
 
     private func fatal(_ title: String, _ text: String) {
         let alert = NSAlert()

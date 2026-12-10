@@ -58,6 +58,13 @@ final class IslandListLayoutTests: XCTestCase {
         XCTAssertEqual(result.height, 211, "6 + (28 + 135 + 34) + 8")
     }
 
+    func testWithNothingToListThePanelStaysForItsButtons() {
+        let result = layout([], player: false, pins: 0)
+        XCTAssertTrue(result.hasSide, "остров без сессий и музыки держит режим «не спать»: выключить его больше негде")
+        XCTAssertEqual(result.width, 312)
+        XCTAssertEqual(result.height, 76, "6 + (28 + 34) + 8")
+    }
+
     func testPinMessageAddsItsHeightUnderTiles() {
         let plain = layout(groups(large: 0, compact: 1), player: false, pins: 4)
         let noted = layout(groups(large: 0, compact: 1), player: false, pins: 4, message: 30)
