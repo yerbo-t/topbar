@@ -253,6 +253,8 @@ final class IslandPanelController {
         neckPanel?.orderOut(nil)
         let neck = IslandPanel()
         neck.ignoresMouseEvents = true
+        // Иначе система показывает и убирает панель с увеличением, и уголки на миг отходят от выреза и от списка.
+        neck.animationBehavior = .none
         let view = NSHostingView(rootView: IslandOutline(figure: figure).fill(Color.black).offset(x: screen.minX - frame.minX))
         view.sizingOptions = []
         neck.contentView = view
