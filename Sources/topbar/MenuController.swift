@@ -155,6 +155,12 @@ final class MenuController: NSObject, NSMenuDelegate {
         guide.show()
     }
 
+    /// Настройка значков, открытая с острова (кнопка «Изменить» у закреплённых): то же окно, что по правому клику по знаку.
+    func showIconSettings() {
+        guard let frame = iconFrame else { return }
+        list.show(anchoredTo: frame)
+    }
+
     private func showNothingToHide() {
         let alert = NSAlert()
         alert.messageText = "Левее знака topbar нет значков"

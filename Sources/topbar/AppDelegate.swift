@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel = IslandPanelController(model: model)
         menu = MenuController()
         model.icons = menu.iconModel
+        model.onEditPins = { [weak self] in self?.menu.showIconSettings() }
         menu.onPlayerToggle = { [weak self] on in self?.model.setPlayerEnabled(on) }
         menu.updater = updater
         menu.telemetry = telemetry
