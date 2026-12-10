@@ -4,17 +4,6 @@ import os
 import SwiftUI
 import TopbarCore
 
-/// Где и какого размера чёрная фигура острова внутри окна (окно на время перехода больше фигуры).
-struct ShapeRect: Equatable {
-    var x: CGFloat
-    /// Отступ фигуры от верха окна: на время перехода окно покрывает и строку у выреза, и панель под ней.
-    var y: CGFloat = 0
-    var width: CGFloat
-    var height: CGFloat
-    var radius: CGFloat
-    var topRadius: CGFloat = 0
-}
-
 /// Связывает хаб сессий с видом: хранит состояние острова и принимает действия владельца.
 @MainActor
 final class IslandViewModel: ObservableObject {
@@ -29,7 +18,8 @@ final class IslandViewModel: ObservableObject {
     private var pauseTimer: DispatchWorkItem?
     let player = NowPlayingService()
     /// Фигура острова: меняется пружиной, пока окно больше неё (см. `IslandPanelController.layout`).
-    @Published var shape = ShapeRect(x: 0, width: 0, height: 0, radius: 11)
+    @Published var figure = IslandFigure(rest: .init(x: 0, width: 0), neck: .init(x: 0, width: 0), body: .init(x: 0, width: 0),
+                                        shoulder: 0, drop: 0, radius: 11)
     /// Размеры считаются один раз на изменение (замер текста не должен повторяться при каждой перерисовке).
     private(set) var size: CGSize = .zero
     /// Раскладка «ушей» свёрнутого острова: подстраивается под свободное место до меню приложения слева и до значков справа.
@@ -389,7 +379,13 @@ final class IslandViewModel: ObservableObject {
 
     /// На сколько окно острова отступает от верха экрана: раскрытый список висит под вырезом и строку меню не накрывает.
     var topInset: CGFloat { presenter.mode == .list ? (geometry?.notchHeight ?? 32) : 0 }
-    var topRadius: CGFloat { presenter.mode == .list ? 22 : 0 }
+
+    /// Левый край содержимого от края экрана. Считается от середины экрана, а не от фигуры: содержимое сразу стоит на своём
+    /// месте, а фигура раскрывает и прячет его.
+    var contentX: CGFloat {
+        guard let screen = geometry?.screen.frame else { return 0 }
+        return (screen.width / 2 + centerShift - size.width / 2).rounded()
+    }
 
     private func computeSize() -> CGSize {
         let notchH = geometry?.notchHeight ?? 32

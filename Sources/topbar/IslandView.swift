@@ -68,33 +68,44 @@ struct IslandView: View {
     @ObservedObject var model: IslandViewModel
 
     var body: some View {
-        let shape = model.shape
-        let outline = UnevenRoundedRectangle(topLeadingRadius: shape.topRadius, bottomLeadingRadius: shape.radius,
-                                             bottomTrailingRadius: shape.radius, topTrailingRadius: shape.topRadius)
-        ZStack(alignment: .top) {
+        let outline = IslandOutline(figure: model.figure)
+        ZStack(alignment: .topLeading) {
             outline.fill(Color.black)
             if model.mode != .collapsed {
-                // Тонкая кромка только по бокам и снизу: сверху остров должен сливаться с вырезом.
-                outline.strokeBorder(LinearGradient(colors: [.clear, .white.opacity(0.10)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                // Тонкая кромка только по бокам и снизу: сверху остров должен сливаться с вырезом. Линия вдвое толще видимой:
+                // наружную половину срезает сама фигура.
+                outline.stroke(LinearGradient(colors: [.clear, .white.opacity(0.10)], startPoint: .top, endPoint: .bottom), lineWidth: 2)
             }
             content
-                .id(model.mode)
-                .transition(.opacity)
         }
-        .frame(width: shape.width, height: shape.height, alignment: .top)
-        .clipShape(outline)
-        .offset(x: shape.x, y: shape.y)
-        .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipShape(outline)
+        .foregroundStyle(.white)
     }
 
     @ViewBuilder private var content: some View {
         switch model.mode {
         case .hidden: EmptyView()
-        case .collapsed: CollapsedView(model: model)
-        case .list: ListView(model: model)
-        case .card: CardView(model: model)
+        case .collapsed: placed(CollapsedView(model: model), appears: .easeOut(duration: 0.16).delay(0.18), leaves: 0.08)
+        case .list: placed(ListView(model: model), appears: .easeOut(duration: 0.18), leaves: 0.14)
+        case .card:
+            if let card = model.presenter.currentCard {
+                placed(CardView(model: model, card: card), appears: .easeOut(duration: 0.18), leaves: 0.14).id(model.mode)
+            }
         }
+    }
+
+    /// Раскрытое содержимое гаснет раньше, чем фигура его срежет, а слова в ушах проступают, когда остров почти встал
+    /// на место: иначе при сворачивании список и слова видны друг поверх друга.
+    private func placed(_ view: some View, appears: Animation, leaves: Double) -> some View {
+        view
+            .frame(width: model.size.width, height: model.size.height, alignment: .top)
+            .offset(x: model.contentX, y: model.topInset)
+            // Уходящий вид SwiftUI без явного порядка кладёт под остальные, то есть под чёрную фигуру: список пропадал сразу,
+            // и сворачивалась пустая чёрная панель.
+            .zIndex(1)
+            .transition(Look.reduceMotion ? .identity : .asymmetric(insertion: .opacity.animation(appears),
+                                                                   removal: .opacity.animation(.easeOut(duration: leaves))))
     }
 }
 
@@ -438,11 +449,18 @@ struct QuietButtonStyle: ButtonStyle {
 
 struct CardView: View {
     @ObservedObject var model: IslandViewModel
+    /// Своя, а не текущая из модели: после ответа текущей уже нет, а этой ещё надо погаснуть.
+    let card: (request: PermissionRequest, session: Session)
 
     var body: some View {
-        if let card = model.presenter.currentCard, let questions = card.request.questions {
+        // Гаснущая карточка нажатий не принимает: её кнопка ответила бы уже на следующий запрос.
+        cardBody.allowsHitTesting(model.presenter.currentCardId == card.request.requestId)
+    }
+
+    @ViewBuilder private var cardBody: some View {
+        if let questions = card.request.questions {
             questionBody(card, questions: questions)
-        } else if let card = model.presenter.currentCard {
+        } else {
             let label = model.label(for: card.session)
             VStack(alignment: .leading, spacing: 0) {
                 Spacer().frame(height: (model.geometry?.notchHeight ?? 32) + CardMetrics.top)
