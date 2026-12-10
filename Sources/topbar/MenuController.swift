@@ -18,7 +18,7 @@ final class MenuController: NSObject, NSMenuDelegate {
     }()
     private let hider = MenuBarHider()
     private let list = MenuBarListController()
-    /// Значки строки меню: их же показывает ряд закреплённых на острове.
+    /// Значки строки меню: их же показывают плитки закреплённых на острове.
     var iconModel: MenuBarListModel { list.model }
     /// Владелец включил или выключил плеер в меню.
     var onPlayerToggle: ((Bool) -> Void)?

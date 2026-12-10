@@ -88,7 +88,11 @@ final class IslandPanelController {
     private func watchOutsideClicks() {
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         let check: () -> Void = { [weak self] in
-            guard let self, self.model.mode == .list, !self.panel.frame.contains(NSEvent.mouseLocation) else { return }
+            guard let self, self.model.mode == .list else { return }
+            let point = NSEvent.mouseLocation
+            // Полоса у выреза — всё ещё остров, хотя окна списка там нет: клик по ней не «мимо», как не был им клик
+            // по верху прежнего списка, который эту полосу накрывал.
+            guard !self.panel.frame.contains(point), !self.stripFrame.insetBy(dx: 0, dy: -2).contains(point) else { return }
             self.model.collapse()
         }
         if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { _ in MainActor.assumeIsolated(check) }) { clickMonitors.append(global) }

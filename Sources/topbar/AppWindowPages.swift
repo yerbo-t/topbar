@@ -19,7 +19,7 @@ struct MenuBarPage: View {
                     Button { window.perform { icons.toggleHiding() } } label: { Label(title, systemImage: icons.hidingSymbol) }
                 }
             }
-            Text("Прячется всё левее знака topbar. Значок, который должен остаться на виду, перетащите с зажатой ⌘ правее знака. Булавка ставит значок вверху списка и в ряд на острове, глаз убирает из списка, щелчок по строке нажимает сам значок.")
+            Text("Прячется всё левее знака topbar. Значок, который должен остаться на виду, перетащите с зажатой ⌘ правее знака. Булавка ставит значок вверху списка и плиткой на острове, глаз убирает из списка, щелчок по строке нажимает сам значок.")
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !icons.trusted {
                 VStack(alignment: .leading, spacing: 10) {
@@ -58,9 +58,9 @@ struct IslandPage: View {
             Section {
                 toggle("Плеер: что играет и кнопки", Settings.playerEnabled) { window.menu.togglePlayer() }
                 toggle("Звук, когда сессия Claude закончила", Settings.soundEnabled) { window.menu.toggleSound() }
-                toggle("Ряд закреплённых значков над сессиями", Settings.showsPinnedRow) { icons.setShowsPinnedRow(!Settings.showsPinnedRow) }
+                toggle("Закреплённые значки на острове", Settings.showsPinnedRow) { icons.setShowsPinnedRow(!Settings.showsPinnedRow) }
             } footer: {
-                Text("Остров показывает сессии Claude Code в вырезе экрана. Какие значки стоят в ряду, выбирается булавкой в разделе «Значки сверху».")
+                Text("Остров показывает сессии Claude Code в вырезе экрана. Какие значки закреплены, выбирается булавкой в разделе «Значки сверху».")
                     .foregroundStyle(.secondary)
             }
         }

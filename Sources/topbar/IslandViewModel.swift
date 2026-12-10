@@ -64,7 +64,7 @@ final class IslandViewModel: ObservableObject {
     private static let askLog = Logger(subsystem: "dev.topbar.app", category: "ask")
     private(set) var ask = AskDraft()
 
-    /// Значки строки меню: из них собирается ряд закреплённых над списком сессий (nil — не подключено).
+    /// Значки строки меню: из них собираются плитки закреплённых в панели острова (nil — не подключено).
     /// Лимиты Claude для верхнего ряда раскрытого острова (nil — не подключены или окна уже обнулились).
     private(set) var usage: ClaudeUsage?
     private var usageTask: Task<Void, Never>?
@@ -483,7 +483,7 @@ final class IslandViewModel: ObservableObject {
 
     func dismissCard() { apply { $0.dismissCard() } }
 
-    // MARK: ряд закреплённых значков
+    // MARK: закреплённые значки
 
     var pinnedRowCount: Int { icons?.pinnedRow.count ?? 0 }
 
