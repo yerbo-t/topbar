@@ -24,7 +24,7 @@ public enum DockImport {
         return items
     }
 
-    private static func path(in data: [String: Any]) -> String? {
+    static func path(in data: [String: Any]) -> String? {
         guard let file = data["file-data"] as? [String: Any], let string = file["_CFURLString"] as? String,
               let url = URL(string: string), url.isFileURL else { return nil }
         let path = url.path

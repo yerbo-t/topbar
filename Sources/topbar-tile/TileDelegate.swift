@@ -38,6 +38,27 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
             NSApp.dockTile.display()
         }
         model.restore()
+        let center = DistributedNotificationCenter.default()
+        center.addObserver(forName: .init(TileState.changed(main: main)), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.model.readState() }
+        }
+        // Новый процесс Dock знает только значок пакета, а при смене вида значков рисунок нужен другой.
+        for name in [SystemDockTile.redraw(main: main), "AppleInterfaceThemeChangedNotification", "AppleIconAppearanceThemeChangedNotification"] {
+            center.addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    NSApp.dockTile.contentView = self?.face
+                    self?.model.onChange()
+                }
+            }
+        }
+    }
+
+    /// Идентификатор topbar: ему значок передаёт просьбы.
+    private let main = Bundle.main.object(forInfoDictionaryKey: SystemDockTile.mainKey) as? String ?? "dev.topbar.app"
+
+    private func ask(_ action: TileAction) {
+        DistributedNotificationCenter.default().postNotificationName(.init(TileAction.name(main: main)), object: action.encoded,
+                                                                     userInfo: nil, deliverImmediately: true)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -46,7 +67,8 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func show() {
-        let host = NSHostingView(rootView: TileChoices(model: model) { [weak self] returningFocus in self?.close(returningFocus: returningFocus) })
+        let host = NSHostingView(rootView: TileChoices(model: model, ask: { [weak self] in self?.ask($0) },
+                                                       close: { [weak self] in self?.close(returningFocus: $0) }))
         let size = host.fittingSize
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .popUpMenu
@@ -117,10 +139,34 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
             }
         case .group:
             for app in model.config.apps { add(app.name, #selector(openApp(_:)), app.bundleId) }
+        case .profile:
+            for profile in model.state.profiles {
+                add(profile.name, #selector(request(_:)), TileAction.selectProfile(id: profile.id).encoded)
+                menu.items.last?.state = profile.id == model.state.activeProfileId ? .on : .off
+            }
+            menu.addItem(.separator())
+            add("Настроить…", #selector(request(_:)), TileAction.configure.encoded)
+        case .claude:
+            for session in model.state.sessions.prefix(12) {
+                add("\(session.title) — \(session.note)", #selector(request(_:)), TileAction.openSession(id: session.id).encoded)
+            }
+        case .limits:
+            for line in TileChoices.limitLines(model.state.limits, now: Date().timeIntervalSince1970) {
+                menu.addItem(withTitle: "\(line.title): \(line.used), \(line.reset)", action: nil, keyEquivalent: "")
+            }
+        case .music:
+            guard let music = model.state.music else { break }
+            menu.addItem(withTitle: music.title, action: nil, keyEquivalent: "")
+            add(music.isPlaying ? "Пауза" : "Играть", #selector(request(_:)), TileAction.musicToggle.encoded)
+            add("Следующий", #selector(request(_:)), TileAction.musicNext.encoded)
+            add("Предыдущий", #selector(request(_:)), TileAction.musicPrevious.encoded)
         }
         return menu
     }
 
+    @objc private func request(_ sender: NSMenuItem) {
+        if let action = (sender.representedObject as? String).flatMap(TileAction.init(encoded:)) { ask(action) }
+    }
     @objc private func startTimer(_ sender: NSMenuItem) { if let minutes = sender.representedObject as? Int { model.start(minutes: minutes) } }
     @objc private func startStopwatch() { model.startStopwatch() }
     @objc private func togglePause() { model.togglePause() }

@@ -9,7 +9,7 @@ public struct SystemDockTileSettings: Codable, Equatable, Sendable {
 
 /// То, что программа значка читает о себе из `config.json`.
 public struct SystemDockTileConfig: Codable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case timer, group }
+    public enum Kind: String, Codable, Sendable { case timer, group, profile, claude, limits, music }
     public var kind: Kind
     public var name: String
     public var apps: [DockApp]
@@ -23,10 +23,26 @@ public struct SystemDockTile: Equatable, Sendable {
     public var config: SystemDockTileConfig
     public init(id: String, config: SystemDockTileConfig) { self.id = id; self.config = config }
 
+    public init(_ widget: DockWidget) {
+        let kind: SystemDockTileConfig.Kind
+        var apps: [DockApp] = []
+        switch widget {
+        case .profile: kind = .profile
+        case .claude: kind = .claude
+        case .limits: kind = .limits
+        case .timer: kind = .timer
+        case .music: kind = .music
+        case .group(let group): (kind, apps) = (.group, group.apps)
+        }
+        self.init(id: widget.tileId, config: SystemDockTileConfig(kind: kind, name: widget.name, apps: apps))
+    }
+
     public static let executableName = "topbar-tile"
     public static let configName = "config.json"
     /// Ключ Info.plist, по которому программа значка находит свои настройки.
     public static let configKey = "TopbarTileConfig"
+    /// Ключ Info.plist с идентификатором topbar: кому значок передаёт просьбы.
+    public static let mainKey = "TopbarMain"
     private static let timerId = "timer"
     private static let groupPrefix = "group-"
 
@@ -44,6 +60,9 @@ public struct SystemDockTile: Equatable, Sendable {
     public static func bundleIdentifier(main: String, id: String) -> String { identifierPrefix(main: main) + id }
     public static func identifierPrefix(main: String) -> String { main + ".tile." }
 
+    /// Объявление «перерисуйтесь»: Dock перезапущен.
+    public static func redraw(main: String) -> String { identifierPrefix(main: main) + "redraw" }
+
     public func infoPlist(main: String, configPath: String) -> [String: Any] {
         ["CFBundleExecutable": Self.executableName,
          "CFBundleIdentifier": bundleIdentifier(main: main),
@@ -54,6 +73,7 @@ public struct SystemDockTile: Equatable, Sendable {
          "CFBundleIconFile": "icon",
          "LSMinimumSystemVersion": "14.0",
          "NSHighResolutionCapable": true,
+         Self.mainKey: main,
          Self.configKey: configPath]
     }
 

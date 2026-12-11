@@ -1,8 +1,9 @@
 import AppKit
 import TopbarCore
+import UniformTypeIdentifiers
 
-// Живой значок системного Dock. topbar собирает из этой программы отдельный пакет на каждый значок;
-// что показывать, она читает из config.json, путь к которому лежит в Info.plist пакета.
+// Значок в системном Dock: отдельная маленькая программа, которую собирает и запускает topbar.
+// Без topbar не запускается вручную: настройки лежат рядом с пакетом, путь к ним — в Info.plist.
 let arguments = CommandLine.arguments
 func value(after flag: String) -> String? {
     arguments.firstIndex(of: flag).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
@@ -13,7 +14,14 @@ MainActor.assumeIsolated {
     let app = NSApplication.shared
     if let icon = value(after: "--write-icon") {
         // Значок самого пакета: его Dock показывает, пока закреплённый значок не запущен.
-        exit(TileConfigFile.load(configPath).map { TileFace.writeIcon($0, to: icon) } == true ? 0 : 1)
+        let face = TileFace(model: TileModel(configPath: configPath), isDark: TileLook.isDark)
+        exit(face.write(to: icon, side: 512, as: .icns) ? 0 : 1)
+    }
+    if let picture = value(after: "--debug-picture") {
+        // Снимок значка с данными из state.json: вид проверяется без Dock.
+        let model = TileModel(configPath: configPath)
+        model.restore()
+        exit(TileFace(model: model, isDark: arguments.contains("--dark")).write(to: picture, side: 256, as: .png) ? 0 : 1)
     }
     let delegate = TileDelegate(configPath: configPath)
     app.delegate = delegate

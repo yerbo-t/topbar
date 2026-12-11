@@ -3,88 +3,225 @@ import ImageIO
 import TopbarCore
 import UniformTypeIdentifiers
 
-/// Что нарисовано на значке.
-enum TileFace {
+/// Что нарисовано на значке. Вид — «как родные macOS»: предмет на светлой или тёмной плашке, смотря какие значки у владельца.
+/// Рисунок размечен на поле 128 на 128, начало слева внизу.
+@MainActor
+struct TileFace {
+    let model: TileModel
+    let isDark: Bool
+
+    static let side: CGFloat = 128
     /// Поля как у значков macOS, чтобы не выглядеть крупнее соседей.
-    private static func plate(in bounds: NSRect, top: String, bottom: String) -> NSRect {
-        let side = min(bounds.width, bounds.height)
-        let box = bounds.insetBy(dx: side * 0.1, dy: side * 0.1)
-        let shape = NSBezierPath(roundedRect: box, xRadius: side * 0.18, yRadius: side * 0.18)
-        NSGradient(starting: color(top), ending: color(bottom))?.draw(in: shape, angle: -70)
-        return box
+    private static let box = NSRect(x: 14, y: 14, width: 100, height: 100)
+    private static let center = NSPoint(x: 64, y: 64)
+
+    func draw(in bounds: NSRect) {
+        let scale = min(bounds.width, bounds.height) / Self.side
+        NSGraphicsContext.saveGraphicsState()
+        let transform = NSAffineTransform()
+        transform.translateX(by: bounds.midX - Self.side * scale / 2, yBy: bounds.midY - Self.side * scale / 2)
+        transform.scale(by: scale)
+        transform.concat()
+        NSBezierPath(roundedRect: Self.box, xRadius: 23, yRadius: 23).addClip()
+        switch model.config.kind {
+        case .timer: timer()
+        case .group: group()
+        case .profile: profile()
+        case .claude: claude()
+        case .limits: limits()
+        case .music: music()
+        }
+        NSGraphicsContext.restoreGraphicsState()
     }
 
-    private static func color(_ hex: String) -> NSColor {
+    // MARK: значки
+
+    private func timer() {
+        plate(light: ("#fdfdfd", "#e2e3e7"), dark: ("#313135", "#17171a"))
+        let timer = model.timer, now = model.now
+        let ink = isDark ? NSColor.white : color("#17181b")
+        let orange = color("#ff8f1f")
+        for index in 0..<12 {
+            let angle = CGFloat(index) * .pi / 6
+            let tick = NSBezierPath()
+            tick.move(to: NSPoint(x: 64 + 39 * sin(angle), y: 64 + 39 * cos(angle)))
+            tick.line(to: NSPoint(x: 64 + 44 * sin(angle), y: 64 + 44 * cos(angle)))
+            tick.lineWidth = 2.5
+            tick.lineCapStyle = .round
+            (isDark ? color("#6b6d75") : color("#a3a5ae")).setStroke()
+            tick.stroke()
+        }
+        let track = isDark ? color("#45464c") : color("#d5d7dd")
+        switch timer.state {
+        case .idle:
+            ring(radius: 33, width: 8, part: 0, color: orange, track: track)
+            symbol("timer", in: NSRect(x: 47, y: 47, width: 34, height: 34), color: ink)
+        case .finished:
+            ring(radius: 33, width: 8, part: 1, color: color("#e5392f"), track: track)
+            text("0:00", size: 18, weight: .bold, color: color("#e5392f"), at: Self.center, width: 50)
+        default:
+            // У таймера кольцо убывает, у секундомера проходит круг за минуту.
+            let seconds = timer.duration > 0 ? 1 - timer.progress(now: now) : model.stopwatchTurn
+            ring(radius: 33, width: 8, part: seconds, color: orange.withAlphaComponent(timer.isPaused ? 0.45 : 1), track: track)
+            text(timer.text(now: now), size: 18, weight: .bold, color: ink.withAlphaComponent(timer.isPaused ? 0.5 : 1), at: Self.center, width: 50)
+        }
+    }
+
+    private func profile() {
+        plate(light: ("#fdfdfd", "#dfe1e7"), dark: ("#313135", "#17171a"))
+        let profiles = model.state.profiles, active = model.state.activeProfile
+        let accent = color(active?.color ?? "#2f6fe4")
+        accent.setFill()
+        NSBezierPath(roundedRect: NSRect(x: 30, y: 52, width: 68, height: 46), xRadius: 14, yRadius: 14).fill()
+        if let letter = active?.name.trimmingCharacters(in: .whitespaces).first {
+            text(String(letter).uppercased(), size: 32, weight: .bold, color: .white, at: NSPoint(x: 64, y: 75), width: 60)
+        } else {
+            symbol("square.grid.2x2.fill", in: NSRect(x: 50, y: 61, width: 28, height: 28), color: .white)
+        }
+        let index = profiles.firstIndex { $0.id == active?.id } ?? 0
+        let count = min(max(profiles.count, 1), 4)
+        for dot in 0..<count {
+            (dot == index % count ? accent : color(isDark ? "#5a5c64" : "#b3b5bd")).setFill()
+            NSBezierPath(roundedRect: NSRect(x: 64 - CGFloat(count) * 11 + CGFloat(dot) * 22 + 3, y: 26, width: 16, height: 16), xRadius: 5, yRadius: 5).fill()
+        }
+    }
+
+    private func claude() {
+        plate(light: ("#ffffff", "#e6e7eb"), dark: ("#3c3f4a", "#1b1d24"))
+        guard let (state, count) = model.state.urgent else {
+            return symbol("sparkle", in: NSRect(x: 42, y: 42, width: 44, height: 44), color: color(isDark ? "#8e919b" : "#8a8d96"))
+        }
+        let fill = switch state {
+        case .waitingPermission: "#ff9f0a"
+        case .done: "#46c777"
+        case .working: "#4c9dff"
+        case .idle: isDark ? "#777a84" : "#9b9ea8"
+        }
+        if let pulse = model.pulse {
+            let radius = 30 + 18 * pulse
+            let halo = NSBezierPath(ovalIn: NSRect(x: 64 - radius, y: 64 - radius, width: radius * 2, height: radius * 2))
+            halo.lineWidth = 4
+            color(fill).withAlphaComponent(0.9 * (1 - pulse)).setStroke()
+            halo.stroke()
+        }
+        color(fill).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 35, y: 35, width: 58, height: 58)).fill()
+        text("\(count)", size: 36, weight: .bold, color: state == .idle ? .white : color("#101114"), at: Self.center, width: 48)
+    }
+
+    private func limits() {
+        plate(light: ("#ffffff", "#e6e7eb"), dark: ("#3c3f4a", "#1b1d24"))
+        let ink = isDark ? NSColor.white : color("#17181b")
+        let track = isDark ? NSColor.white.withAlphaComponent(0.14) : color("#d5d7dd")
+        guard let window = model.state.limits?.fiveHour ?? model.state.limits?.sevenDay else {
+            ring(radius: 37, width: 8, part: 0, color: ink, track: track)
+            return text("—", size: 25, weight: .semibold, color: ink, at: Self.center, width: 56)
+        }
+        let fill = switch window.level {
+        case .normal: "#46c777"
+        case .high: "#ff9f0a"
+        case .critical: "#ff453a"
+        }
+        ring(radius: 37, width: 8, part: min(1, model.shownLimit / 100), color: color(fill), track: track)
+        text(window.percentText, size: 25, weight: .semibold, color: ink, at: Self.center, width: 58)
+    }
+
+    private func music() {
+        guard let music = model.state.music else {
+            plate(light: ("#ffffff", "#e6e7eb"), dark: ("#313135", "#17171a"))
+            return symbol("music.note", in: NSRect(x: 41, y: 40, width: 46, height: 48), color: color("#ff4f6d"))
+        }
+        if let cover = model.artwork {
+            // Обложка бывает не квадратной: берётся середина.
+            let side = min(cover.size.width, cover.size.height)
+            cover.draw(in: Self.box, from: NSRect(x: (cover.size.width - side) / 2, y: (cover.size.height - side) / 2, width: side, height: side),
+                       operation: .sourceOver, fraction: music.isPlaying ? 1 : 0.55)
+        } else {
+            plate(light: ("#ff8da1", "#c22f5f"), dark: ("#8a3a73", "#4a2160"))
+            symbol("music.note", in: NSRect(x: 44, y: 46, width: 40, height: 42), color: .white)
+        }
+        NSGradient(starting: NSColor.black.withAlphaComponent(0.6), ending: .clear)?.draw(in: NSRect(x: 14, y: 14, width: 100, height: 44), angle: 90)
+        NSColor.white.setFill()
+        if music.isPlaying {
+            for (index, level) in model.bars.enumerated() {
+                NSBezierPath(roundedRect: NSRect(x: 28 + CGFloat(index) * 11, y: 24, width: 7, height: 8 + 18 * level), xRadius: 3.5, yRadius: 3.5).fill()
+            }
+        } else {
+            for x in [28.0, 40] { NSBezierPath(roundedRect: NSRect(x: x, y: 24, width: 8, height: 24), xRadius: 2.5, yRadius: 2.5).fill() }
+        }
+    }
+
+    /// Значки первых четырёх приложений группы, два на два.
+    private func group() {
+        plate(light: ("#eceef2", "#cdd2db"), dark: ("#3f4046", "#202125"))
+        for (index, app) in model.config.apps.prefix(4).enumerated() {
+            let frame = NSRect(x: 21 + CGFloat(index % 2) * 43, y: 64 - CGFloat(index / 2) * 43, width: 43, height: 43)
+            NSWorkspace.shared.icon(forFile: app.path).draw(in: frame)
+        }
+    }
+
+    // MARK: кисти
+
+    private func plate(light: (String, String), dark: (String, String)) {
+        let pair = isDark ? dark : light
+        NSGradient(starting: color(pair.0), ending: color(pair.1))?.draw(in: Self.box, angle: -90)
+    }
+
+    private func color(_ hex: String) -> NSColor {
         guard let c = TileColor(hex: hex) else { return .gray }
         return NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: 1)
     }
 
-    static func drawTimer(_ timer: DockTimer, now: Double, in bounds: NSRect) {
-        let colors = switch timer.state {
-        case .idle: ("#3d3d3f", "#1f1f21")
-        case .finished: ("#b32417", "#75170f")
-        default: ("#a14d00", "#693200")
-        }
-        let box = plate(in: bounds, top: colors.0, bottom: colors.1)
-        let side = min(bounds.width, bounds.height)
-        if timer.state == .idle {
-            symbol("timer", in: box.insetBy(dx: box.width * 0.2, dy: box.height * 0.2))
-            return
-        }
-        let text = timer.state == .finished ? "Время" : timer.text(now: now)
-        var size = side * 0.24
+    /// Кольцо от верхней точки по часовой стрелке.
+    private func ring(radius: CGFloat, width: CGFloat, part: Double, color: NSColor, track: NSColor) {
+        let full = NSBezierPath()
+        full.appendArc(withCenter: Self.center, radius: radius, startAngle: 0, endAngle: 360)
+        full.lineWidth = width
+        track.setStroke()
+        full.stroke()
+        guard part > 0 else { return }
+        let arc = NSBezierPath()
+        arc.appendArc(withCenter: Self.center, radius: radius, startAngle: 90, endAngle: 90 - 360 * min(part, 0.9999), clockwise: true)
+        arc.lineWidth = width
+        arc.lineCapStyle = .round
+        color.setStroke()
+        arc.stroke()
+    }
+
+    private func text(_ string: String, size: CGFloat, weight: NSFont.Weight, color: NSColor, at center: NSPoint, width: CGFloat) {
+        var size = size
         var attributes: [NSAttributedString.Key: Any] = [:]
+        var measured = NSSize.zero
         repeat {
-            attributes = [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .semibold),
-                          .foregroundColor: NSColor.white.withAlphaComponent(timer.isPaused ? 0.55 : 1)]
+            attributes = [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight), .foregroundColor: color]
+            measured = (string as NSString).size(withAttributes: attributes)
             size -= 1
-        } while (text as NSString).size(withAttributes: attributes).width > box.width * 0.9 && size > 6
-        let measured = (text as NSString).size(withAttributes: attributes)
-        (text as NSString).draw(at: NSPoint(x: box.midX - measured.width / 2, y: box.midY - measured.height / 2), withAttributes: attributes)
-        let progress = timer.progress(now: now)
-        guard progress > 0, timer.state != .finished else { return }
-        NSColor.white.setFill()
-        NSBezierPath(roundedRect: NSRect(x: box.minX + side * 0.1, y: box.minY + side * 0.1,
-                                         width: (box.width - side * 0.2) * progress, height: side * 0.035),
-                     xRadius: side * 0.017, yRadius: side * 0.017).fill()
+        } while measured.width > width && size > 7
+        (string as NSString).draw(at: NSPoint(x: center.x - measured.width / 2, y: center.y - measured.height / 2), withAttributes: attributes)
     }
 
-    /// Значки первых четырёх приложений группы, два на два.
-    static func drawGroup(_ apps: [DockApp], in bounds: NSRect) {
-        let box = plate(in: bounds, top: "#4a4a4f", bottom: "#242427")
-        let inner = box.insetBy(dx: box.width * 0.09, dy: box.height * 0.09)
-        let cell = inner.width / 2
-        for (index, app) in apps.prefix(4).enumerated() {
-            let frame = NSRect(x: inner.minX + CGFloat(index % 2) * cell, y: inner.maxY - CGFloat(index / 2 + 1) * cell, width: cell, height: cell)
-            NSWorkspace.shared.icon(forFile: app.path).draw(in: frame.insetBy(dx: cell * 0.04, dy: cell * 0.04))
-        }
-    }
-
-    private static func symbol(_ name: String, in box: NSRect) {
+    private func symbol(_ name: String, in box: NSRect, color: NSColor) {
         let configuration = NSImage.SymbolConfiguration(pointSize: box.height, weight: .medium)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
         guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) else { return }
         let scale = min(box.width / image.size.width, box.height / image.size.height)
         let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
         image.draw(in: NSRect(x: box.midX - size.width / 2, y: box.midY - size.height / 2, width: size.width, height: size.height))
     }
+}
 
-    static func writeIcon(_ config: SystemDockTileConfig, to path: String) -> Bool {
-        let side = 512
+/// Запись рисунка в файл: значок пакета и снимки для проверки вида.
+extension TileFace {
+    func write(to path: String, side: Int, as type: UTType) -> Bool {
         guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
                                             hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
               let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return false }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
-        let bounds = NSRect(x: 0, y: 0, width: side, height: side)
-        switch config.kind {
-        case .timer: drawTimer(DockTimer(), now: 0, in: bounds)
-        case .group: drawGroup(config.apps, in: bounds)
-        }
+        draw(in: NSRect(x: 0, y: 0, width: side, height: side))
         NSGraphicsContext.restoreGraphicsState()
         guard let image = bitmap.cgImage,
-              let file = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.icns.identifier as CFString, 1, nil)
-        else { return false }
+              let file = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, type.identifier as CFString, 1, nil) else { return false }
         CGImageDestinationAddImage(file, image, nil)
         return CGImageDestinationFinalize(file)
     }
