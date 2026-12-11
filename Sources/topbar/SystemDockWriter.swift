@@ -20,6 +20,11 @@ final class SystemDockWriter {
         if UserDefaults.standard.bool(forKey: Self.borrowedKey) { giveAutohideBack() }
     }
 
+    /// Под замком «Универсальный доступ» окон не отдаёт: запомнить свёрнутые нечем, и перезапуск Dock развернул бы их.
+    static var isScreenLocked: Bool {
+        (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+    }
+
     static func preferences() -> [String: Any] {
         CFPreferencesAppSynchronize(domain)
         return CFPreferencesCopyMultiple(nil, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String: Any] ?? [:]

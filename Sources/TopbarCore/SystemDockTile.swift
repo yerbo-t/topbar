@@ -43,7 +43,6 @@ public struct SystemDockTile: Equatable, Sendable {
     public static let configKey = "TopbarTileConfig"
     /// Ключ Info.plist с идентификатором topbar: кому значок передаёт просьбы.
     public static let mainKey = "TopbarMain"
-    private static let timerId = "timer"
     private static let groupPrefix = "group-"
 
     public var appName: String { Self.fileName(config.name) + ".app" }
@@ -88,16 +87,6 @@ public struct SystemDockTile: Equatable, Sendable {
 
     public static func id(forGroup groupId: String) -> String {
         groupPrefix + groupId.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? String($0) : "-" }.joined()
-    }
-
-    /// Какие значки сейчас должны работать. Пустой группе показывать нечего.
-    public static func wanted(_ settings: SystemDockTileSettings, groups: [DockGroup]) -> [SystemDockTile] {
-        var tiles: [SystemDockTile] = []
-        if settings.isTimerOn { tiles.append(SystemDockTile(id: timerId, config: SystemDockTileConfig(kind: .timer, name: "Таймер"))) }
-        for group in groups where settings.groupIds.contains(group.id) && !group.apps.isEmpty {
-            tiles.append(SystemDockTile(id: id(forGroup: group.id), config: SystemDockTileConfig(kind: .group, name: group.name, apps: group.apps)))
-        }
-        return tiles
     }
 
     /// Папки значков, чьих групп больше нет: их пакеты можно удалить. Выключенные значки остаются — они могут быть закреплены в Dock.

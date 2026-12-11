@@ -99,13 +99,15 @@ struct DockPage: View {
     }
 
     private func cell(_ entry: DockEntry) -> some View {
-        Button { dock.edit { $0.removeEntry(entry.id) } } label: {
-            EntryIcon(entry: entry).frame(width: 46, height: 46)
-                .overlay(alignment: .leading) { if dropId == entry.id { Capsule().fill(Color.accentColor).frame(width: 3).offset(x: -4) } }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        // Не `Button`: перенос с кнопки не начинается.
+        EntryIcon(entry: entry).frame(width: 46, height: 46)
+        .overlay(alignment: .leading) { if dropId == entry.id { Capsule().fill(Color.accentColor).frame(width: 3).offset(x: -4) } }
+        .contentShape(Rectangle())
+        .onTapGesture { dock.edit { $0.removeEntry(entry.id) } }
         .help(entry.name)
+        .accessibilityElement()
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { dock.edit { $0.removeEntry(entry.id) } }
         .accessibilityLabel(entry.name)
         .accessibilityHint("Убрать из профиля")
         .accessibilityAction(named: "Левее") { step(entry, by: -1) }
@@ -261,6 +263,8 @@ struct DockPage: View {
         HStack(spacing: 12) {
             if let failure = tiles.failure {
                 Text(failure).foregroundStyle(.red)
+            } else if !dock.canEdit {
+                Text("Не получилось прочитать ряд Dock, поэтому менять его пока нельзя.").foregroundStyle(.orange)
             } else {
                 Text("Запущенная программа видна в Dock, даже если её нет в профиле. В полноэкранном режиме меняй профиль правой кнопкой по значку «Профиль».")
                     .foregroundStyle(.secondary)

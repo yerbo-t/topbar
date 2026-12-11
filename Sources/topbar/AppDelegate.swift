@@ -38,11 +38,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         model.startPlayerIfEnabled()
         model.startKeepingAwakeIfEnabled()
-        SystemDock.restoreIfLeftHidden()
         // Пробный показ: настоящий Dock не трогается, ряд берётся из переданного файла настроек Dock.
         if let i = CommandLine.arguments.firstIndex(of: "--debug-dock-preview"), i + 1 < CommandLine.arguments.count {
             dock = SystemDockController(island: model, preview: NSDictionary(contentsOfFile: CommandLine.arguments[i + 1]) as? [String: Any] ?? [:])
         } else {
+            SystemDock.restoreIfLeftHidden()
             dock = SystemDockController(island: model)
         }
         dock.start()

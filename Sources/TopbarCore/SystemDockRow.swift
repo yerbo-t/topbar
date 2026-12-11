@@ -142,6 +142,18 @@ public struct SystemDockRow {
         [Self.appsKey: entries.filter { !$0.isRight }.map(tile), Self.foldersKey: entries.filter(\.isRight).map(tile)]
     }
 
+    /// В Dock уже стоит ровно этот ряд. Сравниваются места файлов, а не номера записей: у переименованной группы пакет
+    /// называется иначе, и прежняя запись вела бы в пустоту.
+    public func isShown(_ entries: [DockEntry], in prefs: [String: Any]) -> Bool {
+        func places(_ row: [String: Any], _ key: String) -> [String] {
+            (row[key] as? [[String: Any]] ?? []).map { tile in
+                Self.path(in: tile["tile-data"] as? [String: Any] ?? [:]) ?? tile["tile-type"] as? String ?? ""
+            }
+        }
+        let wanted = write(entries)
+        return [Self.appsKey, Self.foldersKey].allSatisfy { places(wanted, $0) == places(prefs, $0) }
+    }
+
     private func tile(_ entry: DockEntry) -> [String: Any] {
         if let raw = entry.raw, let tile = (try? PropertyListSerialization.propertyList(from: raw, format: nil)) as? [String: Any] { return tile }
         func file(_ path: String, _ label: String, _ type: String, _ bundleId: String? = nil) -> [String: Any] {

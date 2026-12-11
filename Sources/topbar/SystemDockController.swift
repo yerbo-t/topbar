@@ -15,6 +15,8 @@ final class SystemDockController: ObservableObject {
     @Published private(set) var book: SystemDockProfiles
     /// Владелец уже менял ряд через topbar: есть что возвращать.
     @Published private(set) var isManaging: Bool
+    /// Настоящий ряд прочитан. Без этого править нельзя: «как было» оказалось бы пустым Dock.
+    @Published private(set) var canEdit = false
     let tiles: SystemDockTiles
     var onShowWindow: (() -> Void)?
 
@@ -87,6 +89,7 @@ final class SystemDockController: ObservableObject {
         let prefs = preview ?? SystemDockWriter.preferences()
         // Ряда в настройках нет вовсе — Dock ещё не записал его: пустым профиль от этого не становится.
         guard prefs[SystemDockRow.appsKey] != nil else { return }
+        canEdit = true
         let entries = row.read(prefs, known: book.groups + oldWidgets.compactMap { if case .group(let group) = $0 { group } else { nil } })
         let size = (prefs[SystemDockRow.sizeKey] as? NSNumber)?.doubleValue
         guard isManaging else {
@@ -104,6 +107,7 @@ final class SystemDockController: ObservableObject {
     /// Любая правка из окна программы. Ряд записывается, когда правки утихнут.
     func edit(_ change: (inout SystemDockProfiles) -> Void) {
         readRow()
+        guard canEdit else { return }
         startManaging()
         change(&book)
         save()
@@ -114,6 +118,7 @@ final class SystemDockController: ObservableObject {
         guard id != book.activeId else { return }
         // Незаписанная правка относится к уходящему профилю и уже лежит в нём: читать ряд из Dock нельзя, там старое.
         readRow()
+        guard canEdit else { return }
         startManaging()
         book.select(id)
         save()
@@ -136,6 +141,7 @@ final class SystemDockController: ObservableObject {
         // Поле ввода присылает своё значение и без правки, просто получив фокус.
         guard book.profiles.first(where: { $0.id == id })?.name != name else { return }
         readRow()
+        guard canEdit else { return }
         startManaging()
         book.rename(id, to: name)
         save()
@@ -164,7 +170,7 @@ final class SystemDockController: ObservableObject {
         pending = Task {
             if delay > .zero { try? await Task.sleep(for: delay) }
             guard !Task.isCancelled else { return }
-            while isWriting { try? await Task.sleep(for: .milliseconds(50)) }
+            while isWriting || SystemDockWriter.isScreenLocked { try? await Task.sleep(for: .milliseconds(isWriting ? 50 : 1000)) }
             guard !Task.isCancelled else { return }
             pending = nil
             await write()
@@ -180,8 +186,8 @@ final class SystemDockController: ObservableObject {
         await tiles.prepare(widgets)
         let prefs = SystemDockWriter.preferences()
         let size = (prefs[SystemDockRow.sizeKey] as? NSNumber)?.doubleValue
-        // Сменился только состав группы или название — ряд тот же, перезапускать Dock незачем.
-        if row.read(prefs, known: groups).map(\.id) != profile.entries.map(\.id) || size != profile.size {
+        // Сменился только состав группы — ряд тот же, перезапускать Dock незачем.
+        if !row.isShown(profile.entries, in: prefs) || size != profile.size {
             let tiles = row.write(profile.entries)
             await writer.write([
                 SystemDockRow.appsKey: tiles[SystemDockRow.appsKey], SystemDockRow.foldersKey: tiles[SystemDockRow.foldersKey],

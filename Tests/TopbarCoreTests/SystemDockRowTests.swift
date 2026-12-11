@@ -53,4 +53,20 @@ final class SystemDockRowTests: XCTestCase {
         let left = row.recents(prefs, with: [.app(safari)])
         XCTAssertEqual(left.map { ($0["tile-data"] as? [String: Any])?["file-label"] as? String }, ["B"])
     }
+
+    func testSameRowIsShownAndReorderedIsNot() {
+        let entries: [DockEntry] = [.app(safari), .widget(.timer), .spacer(number: 5), .folder("/Users/x/Documents")]
+        let prefs: [String: Any] = row.write(entries)
+        XCTAssertTrue(row.isShown(entries, in: prefs))
+        XCTAssertFalse(row.isShown([entries[1], entries[0], entries[2], entries[3]], in: prefs))
+        XCTAssertFalse(row.isShown(Array(entries.dropLast()), in: prefs))
+    }
+
+    /// Пакет переименованной группы лежит под новым именем: прежняя запись вела бы в пустоту.
+    func testRenamedGroupIsNotShownYet() {
+        let old = DockGroup(id: "a1", name: "Связь", apps: [safari]), renamed = DockGroup(id: "a1", name: "Общение", apps: [safari])
+        let prefs: [String: Any] = row.write([.widget(.group(old))])
+        XCTAssertFalse(row.isShown([.widget(.group(renamed))], in: prefs))
+        XCTAssertTrue(row.isShown([.widget(.group(DockGroup(id: "a1", name: "Связь", apps: [])))], in: prefs))
+    }
 }

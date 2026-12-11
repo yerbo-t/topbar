@@ -3,28 +3,15 @@ import XCTest
 
 final class SystemDockTileTests: XCTestCase {
     private let app = DockApp(bundleId: "com.apple.Safari", path: "/Applications/Safari.app", name: "Safari")
-    private func group(_ id: String, _ name: String, empty: Bool = false) -> DockGroup {
-        DockGroup(id: id, name: name, apps: empty ? [] : [app])
+    private func group(_ id: String, _ name: String) -> DockGroup {
+        DockGroup(id: id, name: name, apps: [app])
     }
 
-    func testNothingEnabledGivesNoTiles() {
-        XCTAssertEqual(SystemDockTile.wanted(SystemDockTileSettings(), groups: [group("a", "Работа")]), [])
-    }
-
-    func testEnabledTimerAndGroupBecomeTiles() {
-        var settings = SystemDockTileSettings()
-        settings.isTimerOn = true
-        settings.groupIds = ["a"]
-        let tiles = SystemDockTile.wanted(settings, groups: [group("a", "Работа"), group("b", "Игры")])
-        XCTAssertEqual(tiles.map(\.id), ["timer", "group-a"])
-        XCTAssertEqual(tiles[1].config.apps, [app])
-        XCTAssertEqual(tiles[1].appName, "Работа.app")
-    }
-
-    func testEmptyGroupGetsNoTile() {
-        var settings = SystemDockTileSettings()
-        settings.groupIds = ["a"]
-        XCTAssertEqual(SystemDockTile.wanted(settings, groups: [group("a", "Работа", empty: true)]), [])
+    func testGroupBecomesATileNamedAfterIt() {
+        let tile = SystemDockTile(.group(group("a", "Работа")))
+        XCTAssertEqual(tile.id, "group-a")
+        XCTAssertEqual(tile.config.apps, [app])
+        XCTAssertEqual(tile.appName, "Работа.app")
     }
 
     func testNameWithSlashOrDotStaysAUsableFileName() {
