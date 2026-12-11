@@ -61,7 +61,8 @@ public struct DockEntry: Codable, Equatable, Sendable, Identifiable {
     public static func app(_ app: DockApp) -> DockEntry { DockEntry(id: "app:\(app.bundleId)", kind: .app(app), isRight: false) }
     public static func folder(_ path: String) -> DockEntry { DockEntry(id: "folder:\(path)", kind: .folder(path: path), isRight: true) }
     public static func widget(_ widget: DockWidget) -> DockEntry { DockEntry(id: "widget:\(widget.tileId)", kind: .widget(widget), isRight: false) }
-    public static func spacer(id: String) -> DockEntry { DockEntry(id: "spacer:\(id)", kind: .spacer, isRight: false) }
+    /// `number` уходит в запись Dock: по нему промежуток узнаётся при чтении.
+    public static func spacer(number: UInt32) -> DockEntry { DockEntry(id: "spacer:\(number)", kind: .spacer, isRight: false) }
 
     public var name: String {
         switch kind {
@@ -155,7 +156,10 @@ public struct SystemDockRow {
         case .widget(let widget):
             let tile = SystemDockTile(widget)
             return file("\(tilesPath)/\(tile.id)/\(tile.appName)", widget.name, "file-tile", tile.bundleIdentifier(main: main))
-        case .spacer, .other: return ["tile-type": "small-spacer-tile", "tile-data": ["file-label": ""]]
+        case .spacer, .other:
+            var tile: [String: Any] = ["tile-type": "small-spacer-tile", "tile-data": ["file-label": ""]]
+            tile["GUID"] = UInt32(entry.id.dropFirst("spacer:".count)).map(NSNumber.init)
+            return tile
         }
     }
 

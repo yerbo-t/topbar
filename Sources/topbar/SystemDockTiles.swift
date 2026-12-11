@@ -1,87 +1,61 @@
 import AppKit
 import TopbarCore
 
-/// Живые значки в системном Dock: собирает пакет на каждый включённый значок, запускает и закрывает их.
-/// Настройки самого системного Dock не трогает: закрепить значок на месте может только владелец.
+/// Виджеты в системном Dock: собирает пакет на каждый нужный значок, запускает и закрывает их.
 @MainActor
 final class SystemDockTiles: ObservableObject {
-    private static let settingsKey = "systemDockTiles"
     private static let stampName = "stamp"
 
-    @Published private(set) var settings = SystemDockTileSettings()
     /// Что не получилось в последний раз — показывается в окне программы.
     @Published private(set) var failure: String?
-    private var groups: [DockGroup] = []
-    private var pending: Task<Void, Never>?
     private var work: Task<Void, Never>?
-    private let root = URL(fileURLWithPath: Paths.supportDir + "/tiles")
-    private let main = Bundle.main.bundleIdentifier ?? "dev.topbar.app"
+    let root: URL
+    let main: String
     private let program = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent(SystemDockTile.executableName)
 
-    init() {
-        settings = UserDefaults.standard.data(forKey: Self.settingsKey)
-            .flatMap { try? JSONDecoder().decode(SystemDockTileSettings.self, from: $0) } ?? SystemDockTileSettings()
+    init(main: String, root: URL) {
+        self.main = main
+        self.root = root
     }
 
-    func setTimer(_ on: Bool) {
-        settings.isTimerOn = on
-        save()
-        apply(after: 0)
+    /// Собрать пакеты, не запуская: Dock должен найти их на месте, когда прочтёт новый ряд.
+    func prepare(_ widgets: [DockWidget]) async {
+        await queue { await self.reconcile(widgets, groups: nil) }
     }
 
-    func setGroup(_ id: String, _ on: Bool) {
-        if on { settings.groupIds.insert(id) } else { settings.groupIds.remove(id) }
-        save()
-        apply(after: 0)
+    /// Запустить нужные значки и закрыть остальные. `groups` — группы всех профилей: пакет пропавшей группы удаляется.
+    func run(_ widgets: [DockWidget], groups: [DockGroup]) async {
+        await queue { await self.reconcile(widgets, groups: groups) }
     }
 
-    /// Профили изменились. Название набирают по буквам, поэтому значки пересобираются, когда правки утихли.
-    func update(groups new: [DockGroup]) {
-        guard new != groups else { return }
-        let isFirst = groups.isEmpty && pending == nil && work == nil
-        groups = new
-        apply(after: isFirst ? 0 : 1.5)
+    /// Проходы идут строго по очереди: два одновременных запустили бы значок дважды.
+    private func queue(_ pass: @escaping @MainActor () async -> Void) async {
+        let previous = work
+        let next = Task { await previous?.value; await pass() }
+        work = next
+        await next.value
     }
-
-    func start() { apply(after: 0) }
 
     func stop() {
-        pending?.cancel()
         work?.cancel()
         running(prefix: SystemDockTile.identifierPrefix(main: main)).forEach { $0.terminate() }
     }
 
-    private func save() {
-        UserDefaults.standard.set(try? JSONEncoder().encode(settings), forKey: Self.settingsKey)
-    }
-
-    /// Проходы идут строго по очереди: два одновременных запустили бы значок дважды.
-    private func apply(after delay: Double) {
-        pending?.cancel()
-        pending = Task {
-            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-            guard !Task.isCancelled else { return }
-            let previous = work
-            work = Task {
-                await previous?.value
-                await reconcile()
+    private func reconcile(_ widgets: [DockWidget], groups: [DockGroup]?) async {
+        var problem: String?
+        if let groups {
+            let stored = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+            for id in stored where !widgets.contains(where: { $0.tileId == id }) {
+                await quit(SystemDockTile.bundleIdentifier(main: main, id: id))
+            }
+            for id in SystemDockTile.orphans(stored, groups: groups) {
+                try? FileManager.default.removeItem(at: root.appendingPathComponent(id))
             }
         }
-    }
-
-    private func reconcile() async {
-        let wanted = SystemDockTile.wanted(settings, groups: groups)
-        let stored = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
-        var problem: String?
-        for id in stored where !wanted.contains(where: { $0.id == id }) {
-            await quit(SystemDockTile.bundleIdentifier(main: main, id: id))
-        }
-        for id in SystemDockTile.orphans(stored, groups: groups) {
-            try? FileManager.default.removeItem(at: root.appendingPathComponent(id))
-        }
-        for tile in wanted {
+        for tile in widgets.map(SystemDockTile.init) {
             do {
-                try await run(tile)
+                try await refresh(tile)
+                if groups != nil { try await launch(tile) }
             } catch {
                 problem = "Значок «\(tile.config.name)» не запустился: \(error.localizedDescription)"
             }
@@ -89,26 +63,29 @@ final class SystemDockTiles: ObservableObject {
         failure = problem
     }
 
-    private func run(_ tile: SystemDockTile) async throws {
+    /// Пересобрать пакет, если сменились настройки значка, сама его программа или вид значков macOS.
+    private func refresh(_ tile: SystemDockTile) async throws {
         guard let program else { return }
         let files = FileManager.default
         let folder = root.appendingPathComponent(tile.id)
-        let bundle = folder.appendingPathComponent(tile.appName)
-        let identifier = tile.bundleIdentifier(main: main)
         let attributes = try files.attributesOfItem(atPath: program.path)
-        let version = "\(attributes[.size] ?? 0) \((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
+        let look = UserDefaults.standard.string(forKey: "AppleIconAppearanceTheme") ?? ""
+        let version = "\(attributes[.size] ?? 0) \((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) \(look)"
         let stamp = tile.stamp(program: version)
         let stampFile = folder.appendingPathComponent(Self.stampName)
-        if (try? String(contentsOf: stampFile, encoding: .utf8)) != stamp || !files.fileExists(atPath: bundle.path) {
-            await quit(identifier)
-            try build(tile, in: folder, program: program)
-            try stamp.write(to: stampFile, atomically: true, encoding: .utf8)
-        }
-        guard running(identifier).isEmpty else { return }
+        guard (try? String(contentsOf: stampFile, encoding: .utf8)) != stamp || !files.fileExists(atPath: folder.appendingPathComponent(tile.appName).path)
+        else { return }
+        await quit(tile.bundleIdentifier(main: main))
+        try build(tile, in: folder, program: program)
+        try stamp.write(to: stampFile, atomically: true, encoding: .utf8)
+    }
+
+    private func launch(_ tile: SystemDockTile) async throws {
+        guard running(tile.bundleIdentifier(main: main)).isEmpty else { return }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
         configuration.addsToRecentItems = false
-        _ = try await NSWorkspace.shared.openApplication(at: bundle, configuration: configuration)
+        _ = try await NSWorkspace.shared.openApplication(at: root.appendingPathComponent(tile.id).appendingPathComponent(tile.appName), configuration: configuration)
     }
 
     private func build(_ tile: SystemDockTile, in folder: URL, program: URL) throws {

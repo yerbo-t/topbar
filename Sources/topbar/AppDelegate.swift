@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: IslandViewModel!
     private var panel: IslandPanelController!
     private var menu: MenuController!
-    private var dock: DockController!
+    private var dock: SystemDockController!
     private let system = SystemState()
     private let updater = AppUpdater()
     private let telemetry = Telemetry()
@@ -38,15 +38,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         model.startPlayerIfEnabled()
         model.startKeepingAwakeIfEnabled()
-        // Пробный показ: системный Dock не трогается, закреплённое берётся из переданного файла настроек Dock.
+        SystemDock.restoreIfLeftHidden()
+        // Пробный показ: настоящий Dock не трогается, ряд берётся из переданного файла настроек Dock.
         if let i = CommandLine.arguments.firstIndex(of: "--debug-dock-preview"), i + 1 < CommandLine.arguments.count {
-            dock = DockController(island: model, isPreview: true)
-            let prefs = NSDictionary(contentsOfFile: CommandLine.arguments[i + 1]) as? [String: Any] ?? [:]
-            dock.startPreview(prefs, arguments: CommandLine.arguments)
+            dock = SystemDockController(island: model, preview: NSDictionary(contentsOfFile: CommandLine.arguments[i + 1]) as? [String: Any] ?? [:])
         } else {
-            dock = DockController(island: model)
-            dock.launch()
+            dock = SystemDockController(island: model)
         }
+        dock.start()
         menu.dock = dock
         if let i = CommandLine.arguments.firstIndex(of: "--debug-open-window"), i + 1 < CommandLine.arguments.count {
             let section = AppSection(rawValue: CommandLine.arguments[i + 1])
@@ -113,7 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    func applicationWillTerminate(_ notification: Notification) { dock?.tiles.stop(); dock?.shutdown(); hub?.stop(); model?.player.stop(); model?.lidAwake.turnOff() }
+    func applicationWillTerminate(_ notification: Notification) { dock?.stop(); hub?.stop(); model?.player.stop(); model?.lidAwake.turnOff() }
 
     private func fatal(_ title: String, _ text: String) {
         let alert = NSAlert()

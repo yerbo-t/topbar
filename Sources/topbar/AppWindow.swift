@@ -3,16 +3,12 @@ import SwiftUI
 
 /// Разделы окна программы.
 enum AppSection: String, CaseIterable, Identifiable {
-    case tiles, dockApps, dockGroups, dockRow, dockStyle, menuBar, island, claude, general
+    case dock, menuBar, island, claude, general
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .tiles: "Значки в Dock"
-        case .dockApps: "Приложения"
-        case .dockGroups: "Группы"
-        case .dockRow: "Ряд и виджеты"
-        case .dockStyle: "Внешний вид"
+        case .dock: "Dock"
         case .menuBar: "Значки сверху"
         case .island: "Остров (вырез)"
         case .claude: "Claude Code"
@@ -22,11 +18,7 @@ enum AppSection: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .tiles: "dock.rectangle"
-        case .dockApps: "square.grid.3x3.fill"
-        case .dockGroups: "folder.fill"
-        case .dockRow: "rectangle.split.3x1.fill"
-        case .dockStyle: "paintbrush.fill"
+        case .dock: "dock.rectangle"
         case .menuBar: "menubar.rectangle"
         case .island: "rectangle.topthird.inset.filled"
         case .claude: "terminal.fill"
@@ -36,29 +28,23 @@ enum AppSection: String, CaseIterable, Identifiable {
 
     var color: Color {
         switch self {
-        case .tiles: .mint
-        case .dockApps: .blue
-        case .dockGroups: .indigo
-        case .dockRow: .purple
-        case .dockStyle: .pink
+        case .dock: .blue
         case .menuBar: .teal
         case .island: .orange
         case .claude: .green
         case .general: .gray
         }
     }
-
-    var isDock: Bool { [.dockApps, .dockGroups, .dockRow, .dockStyle].contains(self) }
 }
 
 /// Что показывает окно: выбранный раздел и перерисовка после действий, состояние которых лежит вне SwiftUI.
 @MainActor
 final class AppWindowModel: ObservableObject {
-    @Published var section: AppSection = .dockApps
+    @Published var section: AppSection = .dock
     unowned let menu: MenuController
-    let dock: DockController
+    let dock: SystemDockController
 
-    init(menu: MenuController, dock: DockController) {
+    init(menu: MenuController, dock: SystemDockController) {
         self.menu = menu
         self.dock = dock
     }
@@ -81,7 +67,7 @@ final class AppWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var observer: NSObjectProtocol?
 
-    init(menu: MenuController, dock: DockController) {
+    init(menu: MenuController, dock: SystemDockController) {
         model = AppWindowModel(menu: menu, dock: dock)
     }
 
@@ -104,7 +90,7 @@ final class AppWindowController: NSObject, NSWindowDelegate {
             win.center()
             window = win
         }
-        model.dock.prepareForSettings()
+        model.dock.readRow()
         model.icons.recheckAccess()
         model.icons.refresh()
         // Для снимков при проверке: окно за чужими, фокус у владельца не отбирается.
@@ -174,10 +160,8 @@ struct AppWindowView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("topbar").font(.system(size: 20, weight: .bold)).padding(.horizontal, 12).padding(.bottom, 10)
-            heading("Dock")
-            row(.tiles)
-            ForEach(AppSection.allCases.filter(\.isDock)) { row($0) }
-            heading("Верх экрана")
+            heading("Экран")
+            row(.dock)
             row(.menuBar)
             row(.island)
             heading("Программа")
@@ -213,9 +197,7 @@ struct AppWindowView: View {
 
     @ViewBuilder private var page: some View {
         switch model.section {
-        case .tiles: TilesPage(window: model, tiles: model.dock.tiles, model: model.dock.model)
-        case .dockApps, .dockGroups, .dockRow, .dockStyle:
-            DockPages(window: model, controller: model.dock, model: model.dock.model, section: model.section)
+        case .dock: DockPage(window: model, dock: model.dock, tiles: model.dock.tiles)
         case .menuBar: MenuBarPage(window: model, icons: model.icons)
         case .island: IslandPage(window: model, icons: model.icons)
         case .claude: ClaudePage(window: model)
