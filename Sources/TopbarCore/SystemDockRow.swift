@@ -113,7 +113,7 @@ public struct SystemDockRow {
         let raw = try? PropertyListSerialization.data(fromPropertyList: tile, format: .binary, options: 0)
         let number = (tile["GUID"] as? NSNumber)?.stringValue ?? "\(isRight ? "right" : "left")-\(index)"
         if type.hasSuffix("spacer-tile") { return DockEntry(id: "spacer:\(number)", kind: .spacer, isRight: isRight, raw: raw) }
-        let path = DockImport.path(in: data)
+        let path = Self.path(in: data)
         let name = data["file-label"] as? String ?? path.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension } ?? ""
         if let bundleId = data["bundle-identifier"] as? String ?? path.flatMap(bundleId(ofTileAt:)), let path {
             let prefix = SystemDockTile.identifierPrefix(main: main)
@@ -170,5 +170,12 @@ public struct SystemDockRow {
             guard let bundleId = (tile["tile-data"] as? [String: Any])?["bundle-identifier"] as? String else { return true }
             return !inRow.contains("app:\(bundleId)") && !bundleId.hasPrefix(SystemDockTile.identifierPrefix(main: main))
         }
+    }
+
+    private static func path(in data: [String: Any]) -> String? {
+        guard let file = data["file-data"] as? [String: Any], let string = file["_CFURLString"] as? String,
+              let url = URL(string: string), url.isFileURL else { return nil }
+        let path = url.path
+        return path.isEmpty ? nil : path
     }
 }

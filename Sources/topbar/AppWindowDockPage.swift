@@ -234,6 +234,7 @@ struct DockPage: View {
                 }
             } else {
                 ContentUnavailableView("Групп пока нет", systemImage: "square.grid.2x2", description: Text("Группа держит несколько программ на одном значке Dock."))
+                    .frame(maxWidth: .infinity)
             }
         }
     }
