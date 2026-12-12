@@ -36,15 +36,19 @@ struct DockCommandEditor: View {
     private func form(_ command: DockCommand) -> some View {
         let isChanged = draftName != command.name || draftCommand != command.command
         let isInRow = dock.book.contains(DockEntry.widget(.command(command)).id)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                TextField("Название", text: $draftName).textFieldStyle(.roundedBorder).frame(width: 260)
-                VStack(alignment: .leading, spacing: 4) {
+        return ScrollViewReader { form in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 16) {
+                        TextField("Название", text: $draftName).textFieldStyle(.roundedBorder).frame(width: 240)
+                        Spacer()
+                        colors(command)
+                    }
                     TextEditor(text: $draftCommand)
                         .font(.system(size: 12, design: .monospaced))
                         .scrollContentBackground(.hidden)
                         .padding(6)
-                        .frame(height: 64)
+                        .frame(height: 52)
                         .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
                         .overlay(alignment: .topLeading) {
                             if draftCommand.isEmpty {
@@ -55,60 +59,68 @@ struct DockCommandEditor: View {
                         .accessibilityLabel("Команда")
                     Text("Идёт в zsh, как в Терминале, не дольше \(CommandOutput.timeLimit) с. Первая строка ответа — крупно на значке, вторая — мелко. Ответ никуда не отправляется.")
                         .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                HStack(spacing: 16) {
-                    HStack(spacing: 6) {
-                        Text("Цвет").foregroundStyle(.secondary)
-                        ForEach(SystemDockProfiles.colors, id: \.self) { color in
-                            Button { change(command) { $0.color = color } } label: {
-                                Circle().fill(Color(tile: color)).frame(width: 18, height: 18)
-                                    .overlay { if color == command.color { Circle().strokeBorder(.white, lineWidth: 2) } }
+                    HStack(spacing: 8) {
+                        Button(isChanged ? "Сохранить и проверить" : "Проверить") {
+                            var next = command
+                            next.name = draftName
+                            next.command = draftCommand
+                            dock.saveCommand(next, shouldRun: true)
+                            draftName = dock.book.commands.first { $0.id == command.id }?.name ?? draftName
+                        }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(commands.results[command.id]?.isRunning == true)
+                        Button(isInRow ? "Убрать из профиля" : "Поставить в профиль") {
+                            dock.edit { book in
+                                if isInRow { book.removeEntry(DockEntry.widget(.command(command)).id) } else { book.insert(.widget(.command(command))) }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Цвет \(color)")
-                            .accessibilityAddTraits(color == command.color ? .isSelected : [])
+                        }
+                        intervals(command).padding(.leading, 8)
+                        Spacer()
+                        if isConfirmingDelete {
+                            Button("Отмена") { isConfirmingDelete = false }
+                            Button("Удалить совсем", role: .destructive) { dock.deleteCommand(command.id); isConfirmingDelete = false }
+                        } else {
+                            Button("Удалить…") { isConfirmingDelete = true }
                         }
                     }
-                    HStack(spacing: 4) {
-                        Text("Обновлять").foregroundStyle(.secondary)
-                        ForEach(DockCommand.intervals, id: \.self) { seconds in
-                            Button { change(command) { $0.interval = seconds } } label: {
-                                Text(DockCommand.intervalName(seconds)).padding(.horizontal, 9).frame(height: 24)
-                                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(seconds == command.interval ? 0.2 : 0.06)))
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(seconds == command.interval ? .isSelected : [])
-                        }
-                    }
+                    answer(commands.results[command.id]).id("answer")
                 }
-                HStack(spacing: 8) {
-                    Button(isChanged ? "Сохранить и проверить" : "Проверить") {
-                        var next = command
-                        next.name = draftName
-                        next.command = draftCommand
-                        dock.saveCommand(next, shouldRun: true)
-                        draftName = dock.book.commands.first { $0.id == command.id }?.name ?? draftName
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(commands.results[command.id]?.isRunning == true)
-                    Button(isInRow ? "Убрать из профиля" : "Поставить в профиль") {
-                        dock.edit { book in
-                            if isInRow { book.removeEntry(DockEntry.widget(.command(command)).id) } else { book.insert(.widget(.command(command))) }
-                        }
-                    }
-                    Spacer()
-                    if isConfirmingDelete {
-                        Button("Отмена") { isConfirmingDelete = false }
-                        Button("Удалить совсем", role: .destructive) { dock.deleteCommand(command.id); isConfirmingDelete = false }
-                    } else {
-                        Button("Удалить виджет…") { isConfirmingDelete = true }
-                    }
-                }
-                answer(commands.results[command.id])
             }
+            // Ответ пришёл — он виден, даже если ниже края полки.
+            .onChange(of: commands.results[command.id]) { _, _ in withAnimation(.easeOut(duration: 0.2)) { form.scrollTo("answer", anchor: .bottom) } }
         }
         .onAppear { draftName = command.name; draftCommand = command.command; isConfirmingDelete = false }
+    }
+
+    private func colors(_ command: DockCommand) -> some View {
+        HStack(spacing: 6) {
+            Text("Цвет").foregroundStyle(.secondary)
+            ForEach(SystemDockProfiles.colors, id: \.self) { color in
+                Button { change(command) { $0.color = color } } label: {
+                    Circle().fill(Color(tile: color)).frame(width: 18, height: 18)
+                        .overlay { if color == command.color { Circle().strokeBorder(.white, lineWidth: 2) } }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Цвет \(color)")
+                .accessibilityAddTraits(color == command.color ? .isSelected : [])
+            }
+        }
+    }
+
+    private func intervals(_ command: DockCommand) -> some View {
+        HStack(spacing: 4) {
+            Text("раз в").foregroundStyle(.secondary)
+            ForEach(DockCommand.intervals, id: \.self) { seconds in
+                Button { change(command) { $0.interval = seconds } } label: {
+                    Text(DockCommand.intervalName(seconds)).padding(.horizontal, 8).frame(height: 22)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(seconds == command.interval ? 0.2 : 0.06)))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Обновлять раз в \(DockCommand.intervalName(seconds))")
+                .accessibilityAddTraits(seconds == command.interval ? .isSelected : [])
+            }
+        }
     }
 
     /// Последний ответ — то же, что увидит значок.
