@@ -54,9 +54,9 @@ public struct WeatherCity: Codable, Hashable, Sendable {
 }
 
 /// Ответ службы погоды в том объёме, который показывает Dock.
-public struct WeatherReport: Equatable, Sendable {
-    public struct Hour: Equatable, Sendable { public var time: Double; public var temperature: Double; public var code: Int; public var isDay: Bool }
-    public struct Day: Equatable, Sendable { public var time: Double; public var code: Int; public var high: Double; public var low: Double }
+public struct WeatherReport: Codable, Equatable, Sendable {
+    public struct Hour: Codable, Equatable, Sendable { public var time: Double; public var temperature: Double; public var code: Int; public var isDay: Bool }
+    public struct Day: Codable, Equatable, Sendable { public var time: Double; public var code: Int; public var high: Double; public var low: Double }
 
     public var temperature: Double
     public var feelsLike: Double

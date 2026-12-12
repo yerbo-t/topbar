@@ -214,6 +214,11 @@ final class MenuController: NSObject, NSMenuDelegate {
                     let choice = item(profile.name, #selector(selectDockProfile(_:)))
                     choice.representedObject = profile.id
                     choice.state = profile.id == dock.book.activeId ? .on : .off
+                    // Только подпись: сами сочетания ловит `ProfileHotKeys`, и при закрытом меню тоже.
+                    if dock.areShortcutsOn, let index = dock.book.profiles.firstIndex(where: { $0.id == profile.id }), index < SystemDockProfiles.shortcutLimit {
+                        choice.keyEquivalent = "\(index + 1)"
+                        choice.keyEquivalentModifierMask = [.control, .option]
+                    }
                     profiles.addItem(choice)
                 }
                 let holder = NSMenuItem(title: "Профиль Dock", action: nil, keyEquivalent: "")

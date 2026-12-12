@@ -19,6 +19,8 @@ struct TileChoices: View {
             case .claude: sessions
             case .limits: limits
             case .music: music
+            case .events: events
+            case .weather: weather
             }
         }
         .padding(14)
@@ -142,6 +144,120 @@ struct TileChoices: View {
         } else {
             Text("Сейчас ничего не играет.").foregroundStyle(.secondary).frame(width: 220)
         }
+    }
+
+    /// Неделя по дням. Высота считается один раз, поэтому событий не больше десяти и без ленивых списков.
+    private var events: some View {
+        let now = Date()
+        let agenda = model.state.agenda
+        let days = DockAgenda.days(Array(DockAgenda.upcoming(agenda?.events ?? [], now: now).prefix(10)), now: now, calendar: .current, locale: Self.locale)
+        return VStack(alignment: .leading, spacing: 10) {
+            heading("Календарь")
+            if agenda?.access != .granted {
+                Text(agenda?.access == .denied ? "Доступ к календарю закрыт. Открой его в настройках macOS." : "Нужен доступ к календарю.")
+                    .foregroundStyle(.secondary).padding(.horizontal, 8).fixedSize(horizontal: false, vertical: true)
+                Button(agenda?.access == .denied ? "Открыть настройки" : "Дать доступ") { close(false); ask(.askCalendar) }.padding(.horizontal, 8)
+            } else if days.isEmpty {
+                Text("На этой неделе событий нет.").foregroundStyle(.secondary).padding(.horizontal, 8)
+            }
+            ForEach(days) { day in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(day.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                    ForEach(day.events) { event in
+                        HStack(spacing: 8) {
+                            RoundedRectangle(cornerRadius: 2).fill(Self.color(event.color ?? "#8e8e93")).frame(width: 3, height: 28)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(event.title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+                                Text(DockAgenda.when(event, now: now, calendar: .current, locale: Self.locale)).font(.system(size: 11)).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 8)
+            }
+            TileRow(isOn: false) { close(false); TileModel.openCalendar() } label: {
+                Image(systemName: "calendar").frame(width: 12)
+                Text("Открыть Календарь")
+            }
+        }
+        .frame(width: 270)
+    }
+
+    @ViewBuilder private var weather: some View {
+        if let weather = model.state.weather {
+            let now = Date().timeIntervalSince1970
+            VStack(alignment: .leading, spacing: 10) {
+                heading(weather.city)
+                if let report = weather.report {
+                    let condition = WeatherCondition(code: report.code, isDay: report.isDay)
+                    HStack(spacing: 12) {
+                        Image(systemName: condition.symbol).symbolRenderingMode(.multicolor).font(.system(size: 34))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(WeatherReport.degrees(report.temperature)).font(.system(size: 26, weight: .semibold)).monospacedDigit()
+                            Text(condition.text).font(.system(size: 12)).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("ощущается \(WeatherReport.degrees(report.feelsLike))")
+                            Text("влажность \(report.humidity)%")
+                        }
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 8)
+                    HStack(spacing: 0) {
+                        ForEach(report.hours(after: now, count: 6), id: \.time) { hour in
+                            VStack(spacing: 4) {
+                                Text(Self.clock(hour.time, offset: report.utcOffset)).font(.system(size: 11)).foregroundStyle(.secondary)
+                                Image(systemName: WeatherCondition(code: hour.code, isDay: hour.isDay).symbol).symbolRenderingMode(.multicolor)
+                                Text(WeatherReport.degrees(hour.temperature)).font(.system(size: 12)).monospacedDigit()
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+                    Divider()
+                    ForEach(report.days, id: \.time) { day in
+                        HStack {
+                            Text(Self.weekday(day.time, offset: report.utcOffset)).frame(width: 34, alignment: .leading)
+                            Image(systemName: WeatherCondition(code: day.code, isDay: true).symbol).symbolRenderingMode(.multicolor).frame(width: 24)
+                            Spacer()
+                            Text("\(WeatherReport.degrees(day.low))  \(WeatherReport.degrees(day.high))").monospacedDigit()
+                        }
+                        .font(.system(size: 12)).padding(.horizontal, 8)
+                    }
+                } else {
+                    Text(weather.isFailing ? "Нет связи со службой погоды." : "Прогноз загружается.").foregroundStyle(.secondary).padding(.horizontal, 8)
+                }
+                TileRow(isOn: false) { close(false); ask(.configure) } label: {
+                    Image(systemName: "mappin.and.ellipse").frame(width: 12)
+                    Text("Другой город…")
+                }
+            }
+            .frame(width: 290)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                heading("Погода")
+                Text("Город выбирается в настройках Dock.").foregroundStyle(.secondary).padding(.horizontal, 8)
+                TileRow(isOn: false) { close(false); ask(.configure) } label: {
+                    Image(systemName: "mappin.and.ellipse").frame(width: 12)
+                    Text("Выбрать город…")
+                }
+            }
+            .frame(width: 240)
+        }
+    }
+
+    static let locale = Locale(identifier: "ru_RU")
+
+    /// Часы и дни прогноза — по времени города, а не Mac.
+    static func clock(_ time: Double, offset: Int) -> String { format(time, offset: offset, "HH") }
+    static func weekday(_ time: Double, offset: Int) -> String { format(time, offset: offset, "EEE") }
+
+    private static func format(_ time: Double, offset: Int, _ template: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = TimeZone(secondsFromGMT: offset)
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        return formatter.string(from: Date(timeIntervalSince1970: time))
     }
 
     private func key(_ symbol: String, _ title: String, _ action: TileAction) -> some View {

@@ -30,6 +30,8 @@ struct TileFace {
         case .claude: claude()
         case .limits: limits()
         case .music: music()
+        case .events: events()
+        case .weather: weather()
         }
         NSGraphicsContext.restoreGraphicsState()
     }
@@ -151,6 +153,76 @@ struct TileFace {
         }
     }
 
+    /// Ближайшее событие: полоса цвета календаря со словом и крупно — минуты или время.
+    private func events() {
+        plate(light: ("#ffffff", "#e9eaee"), dark: ("#313135", "#17171a"))
+        let ink = isDark ? NSColor.white : color("#17181b")
+        let now = Date(timeIntervalSince1970: model.now)
+        guard let agenda = model.state.agenda, agenda.access == .granted else {
+            band("#ff3b30", "календарь")
+            return symbol("calendar.badge.plus", in: NSRect(x: 42, y: 26, width: 44, height: 44), color: ink)
+        }
+        guard let next = DockAgenda.next(agenda.events, now: now, calendar: .current) else {
+            band("#8e8e93", "неделя")
+            return text("пусто", size: 24, weight: .semibold, color: ink.withAlphaComponent(0.55), at: NSPoint(x: 64, y: 48), width: 84)
+        }
+        let words = DockAgenda.badge(next, now: now, calendar: .current, locale: Self.locale)
+        band(next.color ?? "#ff3b30", words.note)
+        text(words.main, size: words.main.count <= 2 ? 46 : 30, weight: .bold, color: ink, at: NSPoint(x: 64, y: 50), width: 88)
+    }
+
+    /// Верхняя полоса плашки, как у «Календаря»: тёмный текст на светлом цвете был бы неразборчив, поэтому цвет притемняется.
+    private func band(_ hex: String, _ word: String) {
+        let fill = (TileColor(hex: hex) ?? TileColor(red: 1, green: 0.23, blue: 0.19)).darkened()
+        NSColor(srgbRed: fill.red, green: fill.green, blue: fill.blue, alpha: 1).setFill()
+        NSRect(x: 14, y: 82, width: 100, height: 32).fill()
+        text(word, size: 17, weight: .semibold, color: .white, at: NSPoint(x: 64, y: 98), width: 84)
+    }
+
+    /// Небо цветом плашки, сверху погода значком, снизу градусы. Пока идёт движение — дождь, снег или облака плывут.
+    private func weather() {
+        guard let weather = model.state.weather else {
+            plate(light: ("#6cb6f5", "#2f7fd6"), dark: ("#2d5a8f", "#152c4d"))
+            symbol("cloud.sun.fill", in: NSRect(x: 38, y: 52, width: 52, height: 44), multicolor: true)
+            return text("город?", size: 20, weight: .semibold, color: .white, at: NSPoint(x: 64, y: 34), width: 84)
+        }
+        guard let report = weather.report else {
+            plate(light: ("#9aa6b5", "#66717f"), dark: ("#4a525c", "#23282e"))
+            symbol("cloud.fill", in: NSRect(x: 40, y: 52, width: 48, height: 40), color: .white)
+            return text(weather.isFailing ? "нет связи" : "—", size: 18, weight: .semibold, color: .white, at: NSPoint(x: 64, y: 34), width: 88)
+        }
+        let sky = Sky(code: report.code, isDay: report.isDay)
+        plate(light: sky.light, dark: sky.dark)
+        let phase = model.weatherPhase
+        // Облака и солнце чуть покачиваются, осадки падают под значком.
+        let sway = phase.map { 3 * sin($0 * 1.6) } ?? 0
+        symbol(WeatherCondition(code: report.code, isDay: report.isDay).symbol, in: NSRect(x: 38 + sway, y: 54, width: 52, height: 46), multicolor: true)
+        if let phase, sky.fall != .none { fall(sky.fall, phase: phase) }
+        text(WeatherReport.degrees(report.temperature), size: 34, weight: .semibold, color: .white, at: NSPoint(x: 64, y: 34), width: 88)
+    }
+
+    private func fall(_ kind: Sky.Fall, phase: Double) {
+        NSColor.white.withAlphaComponent(0.75).set()
+        for drop in 0..<7 {
+            let x = 24 + CGFloat(drop) * 13 + CGFloat(drop % 2) * 4
+            let speed = kind == .snow ? 14.0 : 46.0
+            // Каждая капля со своим сдвигом, чтобы не падали строем.
+            let y = 96 - CGFloat((phase * speed + Double(drop) * 11).truncatingRemainder(dividingBy: 76))
+            if kind == .snow {
+                NSBezierPath(ovalIn: NSRect(x: x + CGFloat(2 * sin(phase * 2 + Double(drop))), y: y, width: 4.5, height: 4.5)).fill()
+            } else {
+                let streak = NSBezierPath()
+                streak.move(to: NSPoint(x: x, y: y))
+                streak.line(to: NSPoint(x: x - 2.5, y: y - 9))
+                streak.lineWidth = 2.2
+                streak.lineCapStyle = .round
+                streak.stroke()
+            }
+        }
+    }
+
+    private static let locale = Locale(identifier: "ru_RU")
+
     /// Значки первых четырёх приложений группы, два на два.
     private func group() {
         plate(light: ("#eceef2", "#cdd2db"), dark: ("#3f4046", "#202125"))
@@ -200,9 +272,9 @@ struct TileFace {
         (string as NSString).draw(at: NSPoint(x: center.x - measured.width / 2, y: center.y - measured.height / 2), withAttributes: attributes)
     }
 
-    private func symbol(_ name: String, in box: NSRect, color: NSColor) {
+    private func symbol(_ name: String, in box: NSRect, color: NSColor = .white, multicolor: Bool = false) {
         let configuration = NSImage.SymbolConfiguration(pointSize: box.height, weight: .medium)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+            .applying(multicolor ? .preferringMulticolor() : NSImage.SymbolConfiguration(paletteColors: [color]))
         guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) else { return }
         let scale = min(box.width / image.size.width, box.height / image.size.height)
         let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)

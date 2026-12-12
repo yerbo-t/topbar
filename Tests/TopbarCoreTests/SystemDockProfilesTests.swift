@@ -14,6 +14,26 @@ final class SystemDockProfilesTests: XCTestCase {
         XCTAssertNotEqual(book.active.color, book.original.color)
     }
 
+    func testEntryFromANewerVersionIsSkippedNotTheWholeBook() throws {
+        var book = book
+        book.insert(.widget(.weather))
+        var json = String(decoding: try JSONEncoder().encode(book), as: UTF8.self)
+        json = json.replacingOccurrences(of: #""weather":{}"#, with: #""radar":{}"#)
+        let read = try JSONDecoder().decode(SystemDockProfiles.self, from: Data(json.utf8))
+        XCTAssertEqual(read.active.entries, self.book.active.entries)
+        XCTAssertEqual(read.original, book.original)
+    }
+
+    func testShortcutDigitPicksProfileByOrder() {
+        var book = book
+        book.add(id: "2", name: "Отдых", size: nil)
+        XCTAssertEqual(book.id(forShortcut: 1), "main")
+        XCTAssertEqual(book.id(forShortcut: 2), "2")
+        XCTAssertNil(book.id(forShortcut: 3))
+        XCTAssertNil(book.id(forShortcut: 0))
+        XCTAssertEqual(book.shortcut(of: "2"), "⌃⌥2")
+    }
+
     func testEditsTouchOnlyActiveProfileAndKeepOriginal() {
         var book = book
         book.add(id: "2", name: "Отдых", size: nil)

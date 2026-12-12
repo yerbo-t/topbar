@@ -64,6 +64,7 @@ struct DockPage: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(profile.id == dock.book.activeId ? .isSelected : [])
+                        .help(dock.areShortcutsOn ? dock.book.shortcut(of: profile.id) ?? "" : "")
                     }
                     Button { dock.addProfile() } label: { Label("Новый профиль", systemImage: "plus").frame(height: 30) }
                         .buttonStyle(.plain).padding(.horizontal, 8)
@@ -78,7 +79,11 @@ struct DockPage: View {
                                       set: { size in dock.edit { $0.active.size = size.rounded() } }), in: SystemDockProfiles.sizes) { Text("Размер значков") }
                     .frame(width: 270)
                 Spacer()
-                if dock.book.profiles.count > 1 { Button("Удалить профиль", role: .destructive) { confirmRemoval() } }
+                if dock.book.profiles.count > 1 {
+                    Toggle("⌃⌥ и номер", isOn: $dock.areShortcutsOn)
+                        .help("Профиль с клавиатуры: ⌃⌥1 — первый, ⌃⌥2 — второй и дальше по порядку")
+                    Button("Удалить профиль", role: .destructive) { confirmRemoval() }
+                }
             }
         }
     }
@@ -195,6 +200,14 @@ struct DockPage: View {
     private func toggle(_ entry: DockEntry, _ on: Bool) { dock.edit { on ? $0.insert(entry) : $0.removeEntry(entry.id) } }
 
     private var widgets: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            widgetGrid
+            if dock.book.contains(DockEntry.widget(.events).id) { CalendarAccessRow(calendar: dock.calendar) }
+            if dock.book.contains(DockEntry.widget(.weather).id) { WeatherCityPicker(weather: dock.weather) }
+        }
+    }
+
+    private var widgetGrid: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 6)], spacing: 6) {
             ForEach(DockWidget.single, id: \.tileId) { widget in
                 choice(widget.name, note: widget.note, isOn: dock.book.contains(DockEntry.widget(widget).id), set: { toggle(.widget(widget), $0) }) {
@@ -340,6 +353,8 @@ private struct WidgetBadge: View {
         case .limits: ("gauge.with.needle", .green)
         case .timer: ("timer", .orange)
         case .music: ("music.note", .pink)
+        case .events: ("calendar", .red)
+        case .weather: ("cloud.sun.fill", .cyan)
         case .group: ("square.grid.2x2.fill", .teal)
         }
     }
@@ -353,6 +368,8 @@ private extension DockWidget {
         case .limits: "Расход за пять часов. Щелчок — и неделя"
         case .timer: "Отсчёт и секундомер прямо на значке"
         case .music: "Обложка и пауза. Полоски двигаются, пока играет"
+        case .events: "Минуты до ближайшей встречи. Щелчок — неделя"
+        case .weather: "Небо и градусы. Оживает, когда погода меняется"
         case .group(let group): "Программ: \(group.apps.count)"
         }
     }

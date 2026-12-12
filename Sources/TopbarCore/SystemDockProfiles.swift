@@ -19,6 +19,22 @@ public struct SystemDockProfile: Codable, Equatable, Sendable, Identifiable {
     }
 
     public var widgets: [DockWidget] { entries.compactMap(\.widget) }
+
+    /// Запись из более новой версии (незнакомый виджет) пропускается: иначе после отката сборки не читались бы все профили,
+    /// и первая же правка затёрла бы прежний ряд для «Вернуть как было».
+    private struct KnownEntry: Decodable {
+        let entry: DockEntry?
+        init(from decoder: Decoder) throws { entry = try? DockEntry(from: decoder) }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        color = try values.decode(String.self, forKey: .color)
+        entries = try values.decode([KnownEntry].self, forKey: .entries).compactMap(\.entry)
+        size = try values.decodeIfPresent(Double.self, forKey: .size)
+    }
 }
 
 /// Профили системного Dock. Хотя бы один есть всегда, и один из них активный.
@@ -55,6 +71,18 @@ public struct SystemDockProfiles: Codable, Equatable, Sendable {
 
     public mutating func select(_ id: String) {
         if profiles.contains(where: { $0.id == id }) { activeId = id }
+    }
+
+    /// Сочетания клавиш: ⌃⌥ и цифра — профиль по порядку, с первого по девятый.
+    public static let shortcutLimit = 9
+
+    public func id(forShortcut digit: Int) -> String? {
+        (1...min(profiles.count, Self.shortcutLimit)).contains(digit) ? profiles[digit - 1].id : nil
+    }
+
+    public func shortcut(of id: String) -> String? {
+        guard let index = profiles.firstIndex(where: { $0.id == id }), index < Self.shortcutLimit else { return nil }
+        return "⌃⌥\(index + 1)"
     }
 
     /// Новый профиль — копия активного, и сразу активный. `size` — размер, которым ряд нарисован сейчас:

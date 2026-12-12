@@ -39,11 +39,31 @@ public struct TileState: Codable, Equatable, Sendable {
         }
     }
 
+    /// Календарь для виджета «Событие»: доступ даёт владелец, события — на неделю вперёд.
+    public struct Agenda: Codable, Equatable, Sendable {
+        public enum Access: String, Codable, Sendable { case notAsked, granted, denied }
+        public var access: Access
+        public var events: [AgendaEvent]
+        public init(access: Access, events: [AgendaEvent]) { self.access = access; self.events = events }
+    }
+
+    public struct Weather: Codable, Equatable, Sendable {
+        public var city: String
+        public var report: WeatherReport?
+        /// Последний запрос не удался: показывается прежний прогноз или «нет связи».
+        public var isFailing: Bool
+        public init(city: String, report: WeatherReport?, isFailing: Bool) { self.city = city; self.report = report; self.isFailing = isFailing }
+    }
+
     public var profiles: [Profile] = []
     public var activeProfileId = ""
     public var sessions: [Session] = []
     public var limits: ClaudeUsage?
     public var music: Music?
+    /// Только пока виджет в ряду. Необязательные: значок прежней версии читает новое состояние и наоборот.
+    public var agenda: Agenda?
+    /// nil — виджета в ряду нет или город не выбран.
+    public var weather: Weather?
     public init() {}
 
     /// Самое срочное состояние сессий и сколько их в нём: это и стоит на значке.
@@ -62,6 +82,8 @@ public enum TileAction: Codable, Equatable, Sendable {
     case openSession(id: String)
     case musicToggle, musicNext, musicPrevious
     case configure
+    /// Спросить доступ к календарю: окно с вопросом может показать только topbar.
+    case askCalendar
 
     public static func name(main: String) -> String { SystemDockTile.identifierPrefix(main: main) + "action" }
 

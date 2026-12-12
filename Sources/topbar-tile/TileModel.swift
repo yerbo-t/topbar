@@ -16,6 +16,8 @@ final class TileModel: ObservableObject {
     private(set) var shownLimit = 0.0
     /// Высота полосок под музыку, 0…1.
     private(set) var bars: [Double] = [0.5, 0.9, 0.35, 0.7]
+    /// Секунды от начала движения погоды; nil — картинка стоит.
+    private(set) var weatherPhase: Double?
     var onChange: () -> Void = {}
 
     private let configPath: String
@@ -31,6 +33,8 @@ final class TileModel: ObservableObject {
     /// После первых волн — по одной изредка: сессия может ждать часами.
     private static let firstPulses = 5.0
     private static let pulsePause = 12.0
+    /// Дождь и снег идут часами: погода двигается недолго после новости, а не всё время.
+    private static let weatherBurst = 12.0
 
     init(configPath: String) {
         self.configPath = configPath
@@ -44,10 +48,14 @@ final class TileModel: ObservableObject {
         }
         readState()
         run()
+        if config.kind == .events { tickEveryMinute() }
         let center = NSWorkspace.shared.notificationCenter
         for (name, isAsleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.areScreensAsleep = isAsleep; self?.move() }
+                MainActor.assumeIsolated {
+                    self?.areScreensAsleep = isAsleep
+                    if !isAsleep { self?.stir() } else { self?.move() }
+                }
             }
         }
     }
@@ -66,7 +74,8 @@ final class TileModel: ObservableObject {
             artwork = next.music?.artwork.flatMap { NSImage(contentsOf: root.appendingPathComponent($0)) }
         }
         let isMoreWaiting = waiting(next) > waiting(previous)
-        if isMoreWaiting || limit(next) != limit(previous) { motionStart = Date().timeIntervalSince1970 }
+        let isNewSky = sky(next) != sky(previous)
+        if isMoreWaiting || limit(next) != limit(previous) || isNewSky { motionStart = Date().timeIntervalSince1970 }
         limitStart = shownLimit
         move()
         onChange()
@@ -74,6 +83,26 @@ final class TileModel: ObservableObject {
 
     private func waiting(_ state: TileState) -> Int { state.urgent.map { $0.state == .waitingPermission ? $0.count : 0 } ?? 0 }
     private func limit(_ state: TileState) -> Double { (state.limits?.fiveHour ?? state.limits?.sevenDay)?.used ?? 0 }
+    private func sky(_ state: TileState) -> [Int]? { state.weather?.report.map { [$0.code, $0.isDay ? 1 : 0] } }
+
+    /// Dock перезапущен или экран проснулся: погода коротко оживает, чтобы было видно, какая она.
+    func stir() {
+        if config.kind == .weather { motionStart = Date().timeIntervalSince1970 }
+        move()
+    }
+
+    /// Минуты до события меняются ровно на границе минуты.
+    private func tickEveryMinute() {
+        let wait = 60 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+        let next = Timer(timeInterval: wait + 0.05, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.now = Date().timeIntervalSince1970
+                self?.onChange()
+                self?.tickEveryMinute()
+            }
+        }
+        RunLoop.main.add(next, forMode: .common)
+    }
 
     // MARK: движение
 
@@ -86,10 +115,12 @@ final class TileModel: ObservableObject {
         case .claude where waiting(state) > 0: 1.0 / 20
         case .limits where shownLimit != limit(state): 1.0 / 20
         case .music where state.music?.isPlaying == true: 1.0 / 8
+        case .weather where state.weather?.report != nil && Date().timeIntervalSince1970 - motionStart < Self.weatherBurst: 1.0 / 15
         default: nil
         }
         guard !isStill, let interval else {
             pulse = nil
+            weatherPhase = nil
             shownLimit = limit(state)
             return
         }
@@ -116,6 +147,9 @@ final class TileModel: ObservableObject {
             if part == 1 { move() }
         case .music:
             bars = bars.indices.map { 0.15 + 0.85 * abs(sin(passed * (2.1 + Double($0) * 0.83) + Double($0) * 1.7)) }
+        case .weather:
+            weatherPhase = passed
+            if passed >= Self.weatherBurst { move() }
         default: break
         }
         onChange()
@@ -147,6 +181,10 @@ final class TileModel: ObservableObject {
             let now = Date().timeIntervalSince1970
             if timer.isPaused { timer.resume(now: now) } else { timer.pause(now: now) }
         }
+    }
+
+    static func openCalendar() {
+        NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Calendar.app"), configuration: NSWorkspace.OpenConfiguration())
     }
 
     func open(_ app: DockApp) {

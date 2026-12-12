@@ -11,13 +11,24 @@ final class SystemDockController: ObservableObject {
     /// Правки идут одна за другой, а Dock на каждую перезапускается: ждём, пока они утихнут.
     private static let editPause: Duration = .milliseconds(1200)
 
-    @Published private(set) var book: SystemDockProfiles
+    @Published private(set) var book: SystemDockProfiles { didSet { updateShortcuts() } }
     /// Владелец уже менял ряд через topbar: есть что возвращать.
     @Published private(set) var isManaging: Bool
     /// Настоящий ряд прочитан. Без этого править нельзя: «как было» оказалось бы пустым Dock.
     @Published private(set) var canEdit = false
     let tiles: SystemDockTiles
+    let calendar = DockCalendar()
+    let weather: DockWeather
     var onShowWindow: (() -> Void)?
+    /// ⌃⌥ и цифра меняют профиль.
+    @Published var areShortcutsOn = UserDefaults.standard.object(forKey: SystemDockController.shortcutsKey) as? Bool ?? true {
+        didSet {
+            if preview == nil { UserDefaults.standard.set(areShortcutsOn, forKey: Self.shortcutsKey) }
+            updateShortcuts()
+        }
+    }
+    private static let shortcutsKey = "dockProfileShortcuts"
+    private let hotKeys = ProfileHotKeys()
 
     private let island: IslandViewModel
     private let writer = SystemDockWriter()
@@ -37,6 +48,7 @@ final class SystemDockController: ObservableObject {
     init(island: IslandViewModel, preview: [String: Any]? = nil) {
         self.island = island
         self.preview = preview
+        weather = DockWeather(isPreview: preview != nil)
         let root = URL(fileURLWithPath: Paths.supportDir + "/tiles")
         tiles = SystemDockTiles(main: main, root: root)
         row = SystemDockRow(main: main, tilesPath: root.path)
@@ -63,16 +75,35 @@ final class SystemDockController: ObservableObject {
             MainActor.assumeIsolated { if let action { self?.perform(action) } }
         }
         island.onTileChange = { [weak self] in self?.send() }
+        calendar.onChange = { [weak self] in self?.send() }
+        weather.onChange = { [weak self] in self?.send() }
+        hotKeys.onPress = { [weak self] digit in
+            guard let self, let id = book.id(forShortcut: digit) else { return }
+            select(id)
+        }
+        updateShortcuts()
+        feed()
         send()
         Task { await tiles.run(widgets, groups: book.groups) }
         // Лимиты меняются и без событий сессий, а ряд владелец правит прямо в Dock.
-        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.readRow(); self?.send() } }
+        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.readRow(); self?.feed(); self?.send() } }
         timer.tolerance = 10
         RunLoop.main.add(timer, forMode: .common)
         minuteTimer = timer
     }
 
     func stop() { if preview == nil { tiles.stop() } }
+
+    private func updateShortcuts() {
+        hotKeys.set(count: preview == nil && areShortcutsOn && book.profiles.count > 1 ? book.profiles.count : 0)
+    }
+
+    /// Календарь и погода читаются, только пока их виджет в ряду.
+    private func feed() {
+        guard preview == nil else { return }
+        if widgets.contains(.events) { calendar.refresh() }
+        if widgets.contains(.weather) { weather.refresh() }
+    }
 
     private var widgets: [DockWidget] {
         let inRow = book.active.widgets
@@ -193,6 +224,7 @@ final class SystemDockController: ObservableObject {
             ])
         }
         await self.tiles.run(widgets, groups: groups)
+        feed()
         DistributedNotificationCenter.default().postNotificationName(.init(SystemDockTile.redraw(main: main)), object: nil, userInfo: nil, deliverImmediately: true)
     }
 
@@ -226,6 +258,10 @@ final class SystemDockController: ObservableObject {
             TileState.Session(id: $0.sessionId, title: island.label(for: $0).title, state: $0.status, note: $0.statusWord)
         }
         state.limits = ClaudeUsage.load(from: Paths.usagePath)?.current(now: Date().timeIntervalSince1970)
+        if widgets.contains(.events) { state.agenda = TileState.Agenda(access: calendar.access, events: calendar.events) }
+        if widgets.contains(.weather), let city = weather.city {
+            state.weather = TileState.Weather(city: city.name, report: weather.report, isFailing: weather.isFailing)
+        }
         if let playing = island.nowPlaying {
             state.music = TileState.Music(title: playing.title, artist: playing.artist, isPlaying: playing.playing, artwork: coverFile())
         }
@@ -267,6 +303,7 @@ final class SystemDockController: ObservableObject {
         case .musicNext: island.mediaNext()
         case .musicPrevious: island.mediaPrevious()
         case .configure: onShowWindow?()
+        case .askCalendar: calendar.requestAccess()
         }
     }
 }

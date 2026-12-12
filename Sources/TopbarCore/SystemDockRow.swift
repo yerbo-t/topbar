@@ -2,11 +2,11 @@ import Foundation
 
 /// Виджет, который topbar ставит в системный Dock.
 public enum DockWidget: Codable, Equatable, Sendable {
-    case profile, claude, limits, timer, music
+    case profile, claude, limits, timer, music, events, weather
     case group(DockGroup)
 
-    /// Виджеты, которых в ряду бывает по одному.
-    public static let single: [DockWidget] = [.profile, .claude, .limits, .timer, .music]
+    /// Виджеты, которых в ряду бывает по одному. Кого здесь нет, того чтение ряда пропускает.
+    public static let single: [DockWidget] = [.profile, .claude, .limits, .timer, .music, .events, .weather]
 
     /// Имя папки значка и хвост идентификатора пакета.
     public var tileId: String {
@@ -16,6 +16,8 @@ public enum DockWidget: Codable, Equatable, Sendable {
         case .limits: "limits"
         case .timer: "timer"
         case .music: "music"
+        case .events: "events"
+        case .weather: "weather"
         case .group(let group): SystemDockTile.id(forGroup: group.id)
         }
     }
@@ -28,6 +30,8 @@ public enum DockWidget: Codable, Equatable, Sendable {
         case .limits: "Лимиты Claude"
         case .timer: "Таймер"
         case .music: "Музыка"
+        case .events: "Событие"
+        case .weather: "Погода"
         case .group(let group): group.name
         }
     }

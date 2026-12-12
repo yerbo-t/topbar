@@ -8,7 +8,7 @@ public struct SystemDockTileSettings: Codable, Equatable, Sendable {
 
 /// То, что программа значка читает о себе из `config.json`.
 public struct SystemDockTileConfig: Codable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case timer, group, profile, claude, limits, music }
+    public enum Kind: String, Codable, Sendable { case timer, group, profile, claude, limits, music, events, weather }
     public var kind: Kind
     public var name: String
     public var apps: [DockApp]
@@ -31,6 +31,8 @@ public struct SystemDockTile: Equatable, Sendable {
         case .limits: kind = .limits
         case .timer: kind = .timer
         case .music: kind = .music
+        case .events: kind = .events
+        case .weather: kind = .weather
         case .group(let group): (kind, apps) = (.group, group.apps)
         }
         self.init(id: widget.tileId, config: SystemDockTileConfig(kind: kind, name: widget.name, apps: apps))

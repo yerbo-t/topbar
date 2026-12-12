@@ -47,6 +47,7 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
             center.addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     NSApp.dockTile.contentView = self?.face
+                    self?.model.stir()
                     self?.model.onChange()
                 }
             }
@@ -154,6 +155,36 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
             for line in TileChoices.limitLines(model.state.limits, now: Date().timeIntervalSince1970) {
                 menu.addItem(withTitle: "\(line.title): \(line.used), \(line.reset)", action: nil, keyEquivalent: "")
             }
+        case .events:
+            // На полноэкранном столе окошка не открыть: неделя целиком — здесь.
+            let now = Date()
+            if let agenda = model.state.agenda, agenda.access == .granted {
+                let left = DockAgenda.upcoming(agenda.events, now: now)
+                if left.isEmpty { menu.addItem(withTitle: "На этой неделе событий нет", action: nil, keyEquivalent: "") }
+                for event in left.prefix(10) {
+                    add("\(event.title) — \(DockAgenda.when(event, now: now, calendar: .current, locale: TileChoices.locale))", #selector(openCalendar))
+                }
+            } else {
+                add("Дать доступ к календарю", #selector(request(_:)), TileAction.askCalendar.encoded)
+            }
+            menu.addItem(.separator())
+            add("Открыть Календарь", #selector(openCalendar))
+        case .weather:
+            if let weather = model.state.weather, let report = weather.report {
+                let condition = WeatherCondition(code: report.code, isDay: report.isDay)
+                menu.addItem(withTitle: "\(weather.city): \(WeatherReport.degrees(report.temperature)), \(condition.text.lowercased())", action: nil, keyEquivalent: "")
+                let hours = report.hours(after: Date().timeIntervalSince1970, count: 4)
+                    .map { "\(TileChoices.clock($0.time, offset: report.utcOffset)): \(WeatherReport.degrees($0.temperature))" }
+                if !hours.isEmpty { menu.addItem(withTitle: hours.joined(separator: "   "), action: nil, keyEquivalent: "") }
+                menu.addItem(.separator())
+                for day in report.days {
+                    let text = WeatherCondition(code: day.code, isDay: true).text.lowercased()
+                    menu.addItem(withTitle: "\(TileChoices.weekday(day.time, offset: report.utcOffset)): \(WeatherReport.degrees(day.low))…\(WeatherReport.degrees(day.high)), \(text)",
+                                 action: nil, keyEquivalent: "")
+                }
+                menu.addItem(.separator())
+            }
+            add(model.state.weather == nil ? "Выбрать город…" : "Другой город…", #selector(request(_:)), TileAction.configure.encoded)
         case .music:
             guard let music = model.state.music else { break }
             menu.addItem(withTitle: music.title, action: nil, keyEquivalent: "")
@@ -167,6 +198,7 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
     @objc private func request(_ sender: NSMenuItem) {
         if let action = (sender.representedObject as? String).flatMap(TileAction.init(encoded:)) { ask(action) }
     }
+    @objc private func openCalendar() { TileModel.openCalendar() }
     @objc private func startTimer(_ sender: NSMenuItem) { if let minutes = sender.representedObject as? Int { model.start(minutes: minutes) } }
     @objc private func startStopwatch() { model.startStopwatch() }
     @objc private func togglePause() { model.togglePause() }

@@ -60,6 +60,18 @@ final class DockAgendaTests: XCTestCase {
         XCTAssertEqual(when(event("a", at(4), at(4, 23, 59), isAllDay: true), now: at(3, 10)), "завтра, весь день")
     }
 
+    func testBadgeIsShortEnoughForTheIcon() {
+        func badge(_ event: AgendaEvent, _ now: Date) -> [String] {
+            let words = DockAgenda.badge(event, now: now, calendar: calendar, locale: locale)
+            return [words.main, words.note]
+        }
+        XCTAssertEqual(badge(event("a", at(3, 10, 15), at(3, 11)), at(3, 10)), ["15", "мин"])
+        XCTAssertEqual(badge(event("a", at(3, 9), at(3, 11, 30)), at(3, 10)), ["идёт", "до 11:30"])
+        XCTAssertEqual(badge(event("a", at(3, 18), at(3, 19)), at(3, 10)), ["18:00", "сегодня"])
+        XCTAssertEqual(badge(event("a", at(4, 9, 5), at(4, 10)), at(3, 10)), ["09:05", "завтра"])
+        XCTAssertEqual(badge(event("a", at(3), at(3, 23, 59), isAllDay: true), at(3, 10)), ["сегодня", "весь день"])
+    }
+
     func testDaysGroupEventsAndPutAMultiDayOneUnderToday() {
         let events = [event("поездка", at(2), at(5, 23, 59), isAllDay: true), event("созвон", at(4, 15), at(4, 16)), event("врач", at(7, 9), at(7, 10))]
         let days = DockAgenda.days(events, now: at(3, 10), calendar: calendar, locale: locale)

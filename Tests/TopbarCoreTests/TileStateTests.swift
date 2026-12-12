@@ -9,6 +9,21 @@ final class TileStateTests: XCTestCase {
         XCTAssertNil(TileAction(encoded: "{\"rm\":{}}"))
     }
 
+    func testStateWithoutCalendarAndWeatherStillReads() throws {
+        let old = #"{"profiles":[],"activeProfileId":"","sessions":[]}"#
+        let state = try JSONDecoder().decode(TileState.self, from: Data(old.utf8))
+        XCTAssertNil(state.agenda)
+        XCTAssertNil(state.weather)
+    }
+
+    func testCalendarAndWeatherSurviveTheTrip() throws {
+        var state = TileState()
+        state.agenda = .init(access: .granted, events: [AgendaEvent(id: "1", title: "Созвон", start: Date(timeIntervalSince1970: 60), end: Date(timeIntervalSince1970: 120), color: "#ff0000")])
+        state.weather = .init(city: "Алматы", report: nil, isFailing: true)
+        XCTAssertEqual(try JSONDecoder().decode(TileState.self, from: JSONEncoder().encode(state)), state)
+        XCTAssertEqual(TileAction(encoded: TileAction.askCalendar.encoded), .askCalendar)
+    }
+
     func testIconShowsMostUrgentSessions() {
         var state = TileState()
         XCTAssertNil(state.urgent)
