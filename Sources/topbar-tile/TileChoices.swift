@@ -21,6 +21,7 @@ struct TileChoices: View {
             case .music: music
             case .events: events
             case .weather: weather
+            case .command: command
             }
         }
         .padding(14)
@@ -244,6 +245,42 @@ struct TileChoices: View {
             }
             .frame(width: 240)
         }
+    }
+
+    /// Ответ команды целиком, по строке: длинная обрезается, а не переносится, чтобы окошко не росло без конца.
+    private var command: some View {
+        let result = model.command
+        return VStack(alignment: .leading, spacing: 10) {
+            heading(model.config.name)
+            if let lines = result?.lines, !lines.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        Text(line.isEmpty ? " " : line).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.tail)
+                    }
+                }
+                .textSelection(.enabled)
+                .opacity(result?.failure == nil ? 1 : 0.55)
+                .padding(.horizontal, 8)
+            } else if result?.failure == nil {
+                Text(result?.isRunning == true ? "Команда выполняется…" : "Ответа ещё не было.").foregroundStyle(.secondary).padding(.horizontal, 8)
+            }
+            if let failure = result?.failure {
+                Text(failure).font(.system(size: 12)).foregroundStyle(.red).lineLimit(3).padding(.horizontal, 8).fixedSize(horizontal: false, vertical: true)
+            }
+            if let time = result?.time {
+                Text("ответ в \(Self.clock(time, offset: TimeZone.current.secondsFromGMT()))").font(.system(size: 11)).foregroundStyle(.secondary).padding(.horizontal, 8)
+            }
+            TileRow(isOn: false) { ask(.runCommand(id: model.config.commandId ?? "")) } label: {
+                Image(systemName: "arrow.clockwise").frame(width: 12)
+                Text(result?.isRunning == true ? "Выполняется…" : "Обновить")
+            }
+            .disabled(result?.isRunning == true)
+            TileRow(isOn: false) { close(false); ask(.configure) } label: {
+                Image(systemName: "slider.horizontal.3").frame(width: 12)
+                Text("Изменить…")
+            }
+        }
+        .frame(width: 320)
     }
 
     static let locale = Locale(identifier: "ru_RU")

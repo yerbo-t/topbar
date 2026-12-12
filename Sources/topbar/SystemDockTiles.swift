@@ -20,12 +20,13 @@ final class SystemDockTiles: ObservableObject {
 
     /// Собрать пакеты, не запуская: Dock должен найти их на месте, когда прочтёт новый ряд.
     func prepare(_ widgets: [DockWidget]) async {
-        await queue { await self.reconcile(widgets, groups: nil) }
+        await queue { await self.reconcile(widgets, groups: nil, commands: []) }
     }
 
-    /// Запустить нужные значки и закрыть остальные. `groups` — группы всех профилей: пакет пропавшей группы удаляется.
-    func run(_ widgets: [DockWidget], groups: [DockGroup]) async {
-        await queue { await self.reconcile(widgets, groups: groups) }
+    /// Запустить нужные значки и закрыть остальные. `groups` и `commands` — группы всех профилей и свои виджеты:
+    /// пакет пропавшего удаляется.
+    func run(_ widgets: [DockWidget], groups: [DockGroup], commands: [DockCommand]) async {
+        await queue { await self.reconcile(widgets, groups: groups, commands: commands) }
     }
 
     /// Проходы идут строго по очереди: два одновременных запустили бы значок дважды.
@@ -41,14 +42,14 @@ final class SystemDockTiles: ObservableObject {
         running(prefix: SystemDockTile.identifierPrefix(main: main)).forEach { $0.terminate() }
     }
 
-    private func reconcile(_ widgets: [DockWidget], groups: [DockGroup]?) async {
+    private func reconcile(_ widgets: [DockWidget], groups: [DockGroup]?, commands: [DockCommand]) async {
         var problem: String?
         if let groups {
             let stored = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
             for id in stored where !widgets.contains(where: { $0.tileId == id }) {
                 await quit(SystemDockTile.bundleIdentifier(main: main, id: id))
             }
-            for id in SystemDockTile.orphans(stored, groups: groups) {
+            for id in SystemDockTile.orphans(stored, groups: groups, commands: commands) {
                 try? FileManager.default.removeItem(at: root.appendingPathComponent(id))
             }
         }

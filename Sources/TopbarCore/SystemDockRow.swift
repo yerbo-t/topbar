@@ -4,6 +4,7 @@ import Foundation
 public enum DockWidget: Codable, Equatable, Sendable {
     case profile, claude, limits, timer, music, events, weather
     case group(DockGroup)
+    case command(DockCommand)
 
     /// Виджеты, которых в ряду бывает по одному. Кого здесь нет, того чтение ряда пропускает.
     public static let single: [DockWidget] = [.profile, .claude, .limits, .timer, .music, .events, .weather]
@@ -19,6 +20,7 @@ public enum DockWidget: Codable, Equatable, Sendable {
         case .events: "events"
         case .weather: "weather"
         case .group(let group): SystemDockTile.id(forGroup: group.id)
+        case .command(let command): SystemDockTile.id(forCommand: command.id)
         }
     }
 
@@ -33,6 +35,7 @@ public enum DockWidget: Codable, Equatable, Sendable {
         case .events: "Событие"
         case .weather: "Погода"
         case .group(let group): group.name
+        case .command(let command): command.name
         }
     }
 }
@@ -98,12 +101,12 @@ public struct SystemDockRow {
         self.tilesPath = tilesPath
     }
 
-    /// `known` — группы всех профилей: в Dock лежит только номер группы. Виджет незнакомой группы пропускается, её уже нет.
-    public func read(_ prefs: [String: Any], known groups: [DockGroup]) -> [DockEntry] {
+    /// `known` — группы всех профилей и свои виджеты: в Dock лежит только номер. Незнакомый номер пропускается, такого уже нет.
+    public func read(_ prefs: [String: Any], known groups: [DockGroup], commands: [DockCommand] = []) -> [DockEntry] {
         var entries: [DockEntry] = []
         for (key, isRight) in [(Self.appsKey, false), (Self.foldersKey, true)] {
             for (index, tile) in (prefs[key] as? [[String: Any]] ?? []).enumerated() {
-                guard let entry = entry(tile, index: index, isRight: isRight, groups: groups),
+                guard let entry = entry(tile, index: index, isRight: isRight, groups: groups, commands: commands),
                       !entries.contains(where: { $0.id == entry.id }) else { continue }
                 entries.append(entry)
             }
@@ -111,7 +114,7 @@ public struct SystemDockRow {
         return entries
     }
 
-    private func entry(_ tile: [String: Any], index: Int, isRight: Bool, groups: [DockGroup]) -> DockEntry? {
+    private func entry(_ tile: [String: Any], index: Int, isRight: Bool, groups: [DockGroup], commands: [DockCommand]) -> DockEntry? {
         let data = tile["tile-data"] as? [String: Any] ?? [:]
         let type = tile["tile-type"] as? String ?? ""
         let raw = try? PropertyListSerialization.data(fromPropertyList: tile, format: .binary, options: 0)
@@ -125,6 +128,7 @@ public struct SystemDockRow {
                 let tileId = String(bundleId.dropFirst(prefix.count))
                 let widget = DockWidget.single.first { $0.tileId == tileId }
                     ?? groups.first { SystemDockTile.id(forGroup: $0.id) == tileId }.map(DockWidget.group)
+                    ?? commands.first { SystemDockTile.id(forCommand: $0.id) == tileId }.map(DockWidget.command)
                 return widget.map(DockEntry.widget)
             }
             if !isRight { return DockEntry(id: "app:\(bundleId)", kind: .app(DockApp(bundleId: bundleId, path: path, name: name)), isRight: false, raw: raw) }

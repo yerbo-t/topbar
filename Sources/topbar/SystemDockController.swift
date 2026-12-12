@@ -19,6 +19,7 @@ final class SystemDockController: ObservableObject {
     let tiles: SystemDockTiles
     let calendar = DockCalendar()
     let weather: DockWeather
+    let commands = DockCommands()
     var onShowWindow: (() -> Void)?
     /// ⌃⌥ и цифра меняют профиль.
     @Published var areShortcutsOn = UserDefaults.standard.object(forKey: SystemDockController.shortcutsKey) as? Bool ?? true {
@@ -77,6 +78,7 @@ final class SystemDockController: ObservableObject {
         island.onTileChange = { [weak self] in self?.send() }
         calendar.onChange = { [weak self] in self?.send() }
         weather.onChange = { [weak self] in self?.send() }
+        commands.onChange = { [weak self] in self?.send() }
         hotKeys.onPress = { [weak self] digit in
             guard let self, let id = book.id(forShortcut: digit) else { return }
             select(id)
@@ -84,7 +86,7 @@ final class SystemDockController: ObservableObject {
         updateShortcuts()
         feed()
         send()
-        Task { await tiles.run(widgets, groups: book.groups) }
+        Task { await tiles.run(widgets, groups: book.groups, commands: book.commands) }
         // Лимиты меняются и без событий сессий, а ряд владелец правит прямо в Dock.
         let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.readRow(); self?.feed(); self?.send() } }
         timer.tolerance = 10
@@ -98,12 +100,15 @@ final class SystemDockController: ObservableObject {
         hotKeys.set(count: preview == nil && areShortcutsOn && book.profiles.count > 1 ? book.profiles.count : 0)
     }
 
-    /// Календарь и погода читаются, только пока их виджет в ряду.
+    /// Календарь, погода и свои команды — только пока их виджет в ряду.
     private func feed() {
         guard preview == nil else { return }
         if widgets.contains(.events) { calendar.refresh() }
         if widgets.contains(.weather) { weather.refresh() }
+        commands.refresh(commandsInRow)
     }
+
+    private var commandsInRow: [DockCommand] { widgets.compactMap { if case .command(let command) = $0 { command } else { nil } } }
 
     private var widgets: [DockWidget] {
         let inRow = book.active.widgets
@@ -119,7 +124,7 @@ final class SystemDockController: ObservableObject {
         // Ряда в настройках нет вовсе — Dock ещё не записал его: пустым профиль от этого не становится.
         guard prefs[SystemDockRow.appsKey] != nil else { return }
         canEdit = true
-        let entries = row.read(prefs, known: book.groups)
+        let entries = row.read(prefs, known: book.groups, commands: book.commands)
         let size = (prefs[SystemDockRow.sizeKey] as? NSNumber)?.doubleValue
         guard isManaging else {
             book = SystemDockProfiles(entries: entries, size: size)
@@ -130,7 +135,7 @@ final class SystemDockController: ObservableObject {
         book.active.entries = entries
         book.active.size = size
         save()
-        if widgets != before { Task { await tiles.run(widgets, groups: book.groups) } }
+        if widgets != before { Task { await tiles.run(widgets, groups: book.groups, commands: book.commands) } }
     }
 
     /// Любая правка из окна программы. Ряд записывается, когда правки утихнут.
@@ -164,6 +169,28 @@ final class SystemDockController: ObservableObject {
     }
 
     func removeProfile(_ id: String) { edit { $0.remove(id) } }
+
+    // MARK: свои виджеты
+
+    /// Новый свой виджет сразу встаёт в ряд; возвращается его номер.
+    func addCommand() -> String {
+        let id = UUID().uuidString
+        edit { _ = $0.addCommand(id: id, name: "Свой виджет") }
+        return id
+    }
+
+    /// Сохранить правку. `shouldRun` — команда или название поменялись по кнопке: прежний ответ к ней не относится, запускаем сразу.
+    func saveCommand(_ command: DockCommand, shouldRun: Bool) {
+        edit { $0.update(command) }
+        guard shouldRun, let saved = book.commands.first(where: { $0.id == command.id }) else { return }
+        commands.forget(saved.id)
+        commands.run(saved)
+    }
+
+    func deleteCommand(_ id: String) {
+        edit { $0.deleteCommand(id) }
+        commands.forget(id)
+    }
 
     /// Название на ряд не влияет: Dock не перезапускаем.
     func renameProfile(_ id: String, to name: String) {
@@ -211,7 +238,7 @@ final class SystemDockController: ObservableObject {
         isWriting = true
         defer { isWriting = false }
         send()
-        let profile = book.active, groups = book.groups, widgets = widgets
+        let profile = book.active, groups = book.groups, commands = book.commands, widgets = widgets
         await tiles.prepare(widgets)
         let prefs = SystemDockWriter.preferences()
         let size = (prefs[SystemDockRow.sizeKey] as? NSNumber)?.doubleValue
@@ -223,7 +250,7 @@ final class SystemDockController: ObservableObject {
                 SystemDockRow.recentsKey: row.recents(prefs, with: profile.entries), SystemDockRow.sizeKey: profile.size,
             ])
         }
-        await self.tiles.run(widgets, groups: groups)
+        await self.tiles.run(widgets, groups: groups, commands: commands)
         feed()
         DistributedNotificationCenter.default().postNotificationName(.init(SystemDockTile.redraw(main: main)), object: nil, userInfo: nil, deliverImmediately: true)
     }
@@ -259,6 +286,8 @@ final class SystemDockController: ObservableObject {
         }
         state.limits = ClaudeUsage.load(from: Paths.usagePath)?.current(now: Date().timeIntervalSince1970)
         if widgets.contains(.events) { state.agenda = TileState.Agenda(access: calendar.access, events: calendar.events) }
+        let results = commandsInRow.compactMap { command in commands.results[command.id].map { (command.id, $0) } }
+        if !results.isEmpty { state.commands = Dictionary(results) { first, _ in first } }
         if widgets.contains(.weather), let city = weather.city {
             state.weather = TileState.Weather(city: city.name, report: weather.report, isFailing: weather.isFailing)
         }
@@ -304,6 +333,8 @@ final class SystemDockController: ObservableObject {
         case .musicPrevious: island.mediaPrevious()
         case .configure: onShowWindow?()
         case .askCalendar: calendar.requestAccess()
+        // Запускается только то, что стоит в ряду: номер из объявления сам по себе ничего не решает.
+        case .runCommand(let id): if let command = commandsInRow.first(where: { $0.id == id }) { commands.run(command) }
         }
     }
 }

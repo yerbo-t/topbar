@@ -79,6 +79,33 @@ final class SystemDockProfilesTests: XCTestCase {
         XCTAssertEqual(book.groups, [group])
     }
 
+    func testCommandOutlivesTheRowAndIsSharedByProfiles() throws {
+        var book = book
+        var command = book.addCommand(id: "c", name: "Сервер")
+        book.add(id: "2", name: "Отдых", size: nil)
+        command.command = "curl -s example.com"
+        command.name = " "
+        book.update(command)
+        command.name = "Свой виджет"
+        XCTAssertEqual(book.profiles.map { $0.widgets }, [[.command(command)], [.command(command)]])
+        book.removeEntry(DockEntry.widget(.command(command)).id)
+        book.select("main")
+        book.removeEntry(DockEntry.widget(.command(command)).id)
+        XCTAssertEqual(book.commands, [command])
+        XCTAssertEqual(try JSONDecoder().decode(SystemDockProfiles.self, from: JSONEncoder().encode(book)), book)
+        book.insert(.widget(.command(command)))
+        book.deleteCommand("c")
+        XCTAssertEqual(book.commands, [])
+        XCTAssertEqual(book.active.widgets, [])
+    }
+
+    func testBookWrittenBeforeCommandsStillReads() throws {
+        var json = String(decoding: try JSONEncoder().encode(book), as: UTF8.self)
+        json = json.replacingOccurrences(of: #","commands":[]"#, with: "").replacingOccurrences(of: #""commands":[],"#, with: "")
+        XCTAssertFalse(json.contains("commands"))
+        XCTAssertEqual(try JSONDecoder().decode(SystemDockProfiles.self, from: Data(json.utf8)), book)
+    }
+
     func testLastProfileStaysAndRemovingActiveSelectsNeighbour() {
         var book = book
         book.remove("main")

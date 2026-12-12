@@ -43,4 +43,15 @@ final class SystemDockTileTests: XCTestCase {
     func testOnlyBundlesOfVanishedGroupsAreOrphans() {
         XCTAssertEqual(SystemDockTile.orphans(["timer", "group-a", "group-gone"], groups: [group("a", "Работа")]), ["group-gone"])
     }
+
+    func testCommandTileCarriesColourAndIdButNotTheCommand() throws {
+        let command = DockCommand(id: "c1", name: "", command: "secret-token-call", color: "#1f9d55")
+        let tile = SystemDockTile(.command(command))
+        XCTAssertEqual(tile.id, "command-c1")
+        XCTAssertEqual(tile.appName, "Свой виджет.app")
+        XCTAssertEqual(tile.config.color, "#1f9d55")
+        XCTAssertEqual(tile.config.commandId, "c1")
+        XCTAssertFalse(tile.stamp(program: "1").contains("secret-token-call"))
+        XCTAssertEqual(SystemDockTile.orphans(["command-c1", "command-gone"], groups: [], commands: [command]), ["command-gone"])
+    }
 }

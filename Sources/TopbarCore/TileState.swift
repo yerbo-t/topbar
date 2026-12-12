@@ -55,6 +55,23 @@ public struct TileState: Codable, Equatable, Sendable {
         public init(city: String, report: WeatherReport?, isFailing: Bool) { self.city = city; self.report = report; self.isFailing = isFailing }
     }
 
+    /// Последний ответ своего виджета.
+    public struct CommandResult: Codable, Equatable, Sendable {
+        /// Строки последнего удачного ответа: при ошибке прежний ответ остаётся.
+        public var lines: [String]
+        /// Когда пришёл этот ответ; nil — удачного ещё не было.
+        public var time: Double?
+        /// Почему последний запуск не удался; nil — удался.
+        public var failure: String?
+        public var isRunning: Bool
+        public init(lines: [String] = [], time: Double? = nil, failure: String? = nil, isRunning: Bool = false) {
+            self.lines = lines
+            self.time = time
+            self.failure = failure
+            self.isRunning = isRunning
+        }
+    }
+
     public var profiles: [Profile] = []
     public var activeProfileId = ""
     public var sessions: [Session] = []
@@ -64,6 +81,8 @@ public struct TileState: Codable, Equatable, Sendable {
     public var agenda: Agenda?
     /// nil — виджета в ряду нет или город не выбран.
     public var weather: Weather?
+    /// Ответы своих виджетов по номеру виджета, только тех, что в ряду.
+    public var commands: [String: CommandResult]?
     public init() {}
 
     /// Самое срочное состояние сессий и сколько их в нём: это и стоит на значке.
@@ -84,6 +103,8 @@ public enum TileAction: Codable, Equatable, Sendable {
     case configure
     /// Спросить доступ к календарю: окно с вопросом может показать только topbar.
     case askCalendar
+    /// Запустить команду своего виджета сейчас. Только номер: объявление может послать любая программа, текст команды им не передаётся.
+    case runCommand(id: String)
 
     public static func name(main: String) -> String { SystemDockTile.identifierPrefix(main: main) + "action" }
 

@@ -8,11 +8,21 @@ public struct SystemDockTileSettings: Codable, Equatable, Sendable {
 
 /// То, что программа значка читает о себе из `config.json`.
 public struct SystemDockTileConfig: Codable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case timer, group, profile, claude, limits, music, events, weather }
+    public enum Kind: String, Codable, Sendable { case timer, group, profile, claude, limits, music, events, weather, command }
     public var kind: Kind
     public var name: String
     public var apps: [DockApp]
-    public init(kind: Kind, name: String, apps: [DockApp] = []) { self.kind = kind; self.name = name; self.apps = apps }
+    /// Своего виджета: его цвет и номер, по которому topbar находит ответ команды. Самой команды здесь нет:
+    /// от этих настроек зависит пересборка пакета, а команду правят чаще.
+    public var color: String?
+    public var commandId: String?
+    public init(kind: Kind, name: String, apps: [DockApp] = [], color: String? = nil, commandId: String? = nil) {
+        self.kind = kind
+        self.name = name
+        self.apps = apps
+        self.color = color
+        self.commandId = commandId
+    }
 }
 
 /// Один живой значок: своя папка, свой пакет, свой идентификатор.
@@ -25,6 +35,7 @@ public struct SystemDockTile: Equatable, Sendable {
     public init(_ widget: DockWidget) {
         let kind: SystemDockTileConfig.Kind
         var apps: [DockApp] = []
+        var color: String?, commandId: String?
         switch widget {
         case .profile: kind = .profile
         case .claude: kind = .claude
@@ -34,8 +45,9 @@ public struct SystemDockTile: Equatable, Sendable {
         case .events: kind = .events
         case .weather: kind = .weather
         case .group(let group): (kind, apps) = (.group, group.apps)
+        case .command(let command): (kind, color, commandId) = (.command, command.color, command.id)
         }
-        self.init(id: widget.tileId, config: SystemDockTileConfig(kind: kind, name: widget.name, apps: apps))
+        self.init(id: widget.tileId, config: SystemDockTileConfig(kind: kind, name: widget.name, apps: apps, color: color, commandId: commandId))
     }
 
     public static let executableName = "topbar-tile"
@@ -45,8 +57,9 @@ public struct SystemDockTile: Equatable, Sendable {
     /// Ключ Info.plist с идентификатором topbar: кому значок передаёт просьбы.
     public static let mainKey = "TopbarMain"
     private static let groupPrefix = "group-"
+    private static let commandPrefix = "command-"
 
-    public var appName: String { Self.fileName(config.name) + ".app" }
+    public var appName: String { Self.fileName(config.name, fallback: config.kind == .command ? "Свой виджет" : "Группа") + ".app" }
 
     /// Отметка собранного пакета: другая — значит пересобрать (сменились настройки или сама программа значка).
     public func stamp(program: String) -> String {
@@ -77,20 +90,21 @@ public struct SystemDockTile: Equatable, Sendable {
          Self.configKey: configPath]
     }
 
-    public static func id(forGroup groupId: String) -> String {
-        groupPrefix + groupId.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? String($0) : "-" }.joined()
+    public static func id(forGroup groupId: String) -> String { groupPrefix + safe(groupId) }
+    public static func id(forCommand commandId: String) -> String { commandPrefix + safe(commandId) }
+
+    private static func safe(_ id: String) -> String { id.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? String($0) : "-" }.joined() }
+
+    /// Папки значков, чьих групп и своих виджетов больше нет: их пакеты можно удалить. Выключенные значки остаются — они могут быть закреплены в Dock.
+    public static func orphans(_ ids: [String], groups: [DockGroup], commands: [DockCommand] = []) -> [String] {
+        let alive = Set(groups.map { id(forGroup: $0.id) } + commands.map { id(forCommand: $0.id) })
+        return ids.filter { ($0.hasPrefix(groupPrefix) || $0.hasPrefix(commandPrefix)) && !alive.contains($0) }
     }
 
-    /// Папки значков, чьих групп больше нет: их пакеты можно удалить. Выключенные значки остаются — они могут быть закреплены в Dock.
-    public static func orphans(_ ids: [String], groups: [DockGroup]) -> [String] {
-        let alive = Set(groups.map { id(forGroup: $0.id) })
-        return ids.filter { $0.hasPrefix(groupPrefix) && !alive.contains($0) }
-    }
-
-    /// Имя группы как имя файла: без «/» и «:», не скрытое и не пустое.
-    static func fileName(_ name: String) -> String {
+    /// Название как имя файла: без «/» и «:», не скрытое и не пустое.
+    static func fileName(_ name: String, fallback: String = "Группа") -> String {
         var clean = name.map { "/:".contains($0) ? "-" : String($0) }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
         while clean.hasPrefix(".") { clean.removeFirst() }
-        return clean.isEmpty ? "Группа" : String(clean.prefix(60))
+        return clean.isEmpty ? fallback : String(clean.prefix(60))
     }
 }

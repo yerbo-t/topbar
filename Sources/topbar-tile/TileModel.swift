@@ -81,6 +81,9 @@ final class TileModel: ObservableObject {
         onChange()
     }
 
+    /// Последний ответ команды своего виджета.
+    var command: TileState.CommandResult? { config.commandId.flatMap { state.commands?[$0] } }
+
     private func waiting(_ state: TileState) -> Int { state.urgent.map { $0.state == .waitingPermission ? $0.count : 0 } ?? 0 }
     private func limit(_ state: TileState) -> Double { (state.limits?.fiveHour ?? state.limits?.sevenDay)?.used ?? 0 }
     private func sky(_ state: TileState) -> [Int]? { state.weather?.report.map { [$0.code, $0.isDay ? 1 : 0] } }

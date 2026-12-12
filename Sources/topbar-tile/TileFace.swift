@@ -32,6 +32,7 @@ struct TileFace {
         case .music: music()
         case .events: events()
         case .weather: weather()
+        case .command: command()
         }
         NSGraphicsContext.restoreGraphicsState()
     }
@@ -199,6 +200,29 @@ struct TileFace {
         symbol(WeatherCondition(code: report.code, isDay: report.isDay).symbol, in: NSRect(x: 38 + sway, y: 54, width: 52, height: 46), multicolor: true)
         if let phase, sky.fall != .none { fall(sky.fall, phase: phase) }
         text(WeatherReport.degrees(report.temperature), size: 34, weight: .semibold, color: .white, at: NSPoint(x: 64, y: 34), width: 88)
+    }
+
+    /// Свой виджет: плашка его цвета, ответ команды крупно, вторая строка мелко. Ошибка — прежний ответ бледнее и красная метка.
+    private func command() {
+        let base = TileColor(hex: model.config.color ?? "") ?? TileColor(red: 0.18, green: 0.44, blue: 0.89)
+        NSGradient(starting: NSColor(srgbRed: base.red, green: base.green, blue: base.blue, alpha: 1),
+                   ending: { let dark = base.darkened(); return NSColor(srgbRed: dark.red, green: dark.green, blue: dark.blue, alpha: 1) }())?
+            .draw(in: Self.box, angle: -90)
+        let result = model.command
+        guard let result, result.time != nil || result.failure != nil else {
+            return symbol("terminal", in: NSRect(x: 42, y: 44, width: 44, height: 40), color: NSColor.white.withAlphaComponent(0.85))
+        }
+        let face = CommandOutput.face(result.lines)
+        let isStale = result.failure != nil
+        let ink = NSColor.white.withAlphaComponent(isStale ? 0.55 : 1)
+        text(face.main, size: 40, weight: .bold, color: ink, at: NSPoint(x: 64, y: face.note == nil ? 64 : 72), width: 88)
+        if let note = face.note { text(note, size: 16, weight: .medium, color: ink.withAlphaComponent(isStale ? 0.45 : 0.8), at: NSPoint(x: 64, y: 38), width: 88) }
+        if isStale {
+            NSColor.white.setFill()
+            NSBezierPath(ovalIn: NSRect(x: 88, y: 88, width: 20, height: 20)).fill()
+            color("#ff3b30").setFill()
+            NSBezierPath(ovalIn: NSRect(x: 91, y: 91, width: 14, height: 14)).fill()
+        }
     }
 
     private func fall(_ kind: Sky.Fall, phase: Double) {

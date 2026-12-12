@@ -36,6 +36,7 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
         model.onChange = { [weak self] in
             self?.face.needsDisplay = true
             NSApp.dockTile.display()
+            self?.fitPanel()
         }
         model.restore()
         let center = DistributedNotificationCenter.default()
@@ -60,6 +61,14 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
     private func ask(_ action: TileAction) {
         DistributedNotificationCenter.default().postNotificationName(.init(TileAction.name(main: main)), object: action.encoded,
                                                                      userInfo: nil, deliverImmediately: true)
+    }
+
+    /// Ответ пришёл, пока окошко открыто: оно меняет высоту, а верх остаётся на месте.
+    private func fitPanel() {
+        guard let panel, let host = panel.contentView else { return }
+        let size = host.fittingSize
+        guard size != panel.frame.size else { return }
+        panel.setFrame(NSRect(x: panel.frame.minX, y: panel.frame.maxY - size.height, width: size.width, height: size.height), display: true)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -185,6 +194,17 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
                 menu.addItem(.separator())
             }
             add(model.state.weather == nil ? "Выбрать город…" : "Другой город…", #selector(request(_:)), TileAction.configure.encoded)
+        case .command:
+            // На полноэкранном столе окошка не открыть: ответ целиком — здесь.
+            let result = model.command
+            for line in (result?.lines ?? []).prefix(10) where !line.trimmingCharacters(in: .whitespaces).isEmpty {
+                menu.addItem(withTitle: line, action: nil, keyEquivalent: "")
+            }
+            if let failure = result?.failure { menu.addItem(withTitle: "Ошибка: \(failure)", action: nil, keyEquivalent: "") }
+            if menu.items.isEmpty { menu.addItem(withTitle: result?.isRunning == true ? "Команда выполняется…" : "Ответа ещё не было", action: nil, keyEquivalent: "") }
+            menu.addItem(.separator())
+            add("Обновить", #selector(request(_:)), TileAction.runCommand(id: model.config.commandId ?? "").encoded)
+            add("Изменить…", #selector(request(_:)), TileAction.configure.encoded)
         case .music:
             guard let music = model.state.music else { break }
             menu.addItem(withTitle: music.title, action: nil, keyEquivalent: "")

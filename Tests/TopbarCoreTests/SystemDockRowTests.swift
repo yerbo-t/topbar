@@ -27,8 +27,10 @@ final class SystemDockRowTests: XCTestCase {
 
     func testNewEntriesSurviveWriteAndRead() {
         let group = DockGroup(id: "a1", name: "Связь", apps: [safari])
-        let entries: [DockEntry] = [.widget(.profile), .app(safari), .widget(.timer), .widget(.events), .widget(.weather), .spacer(number: 4_000_000_000), .widget(.group(group)), .folder("/Users/x/Мои проекты")]
-        let read = row.read(row.write(entries), known: [group])
+        let command = DockCommand(id: "c1", name: "Сервер", command: "true", color: "#1f9d55")
+        let entries: [DockEntry] = [.widget(.profile), .app(safari), .widget(.timer), .widget(.events), .widget(.weather), .spacer(number: 4_000_000_000),
+                                    .widget(.group(group)), .widget(.command(command)), .folder("/Users/x/Мои проекты")]
+        let read = row.read(row.write(entries), known: [group], commands: [command])
         XCTAssertEqual(read.map(\.kind), entries.map(\.kind))
         XCTAssertEqual(read.map(\.id), entries.map(\.id))
     }

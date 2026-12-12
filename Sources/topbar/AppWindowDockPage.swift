@@ -15,7 +15,7 @@ struct DockPage: View {
     /// Что сейчас перетаскивают: подсвечивается место, куда оно встанет.
     @State private var dropId: String?
 
-    private enum Shelf: String, CaseIterable { case apps = "Программы", widgets = "Виджеты", groups = "Группы", folders = "Папки" }
+    private enum Shelf: String, CaseIterable { case apps = "Программы", widgets = "Виджеты", groups = "Группы", commands = "Свои", folders = "Папки" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -27,6 +27,7 @@ struct DockPage: View {
                 case .apps: apps
                 case .widgets: widgets
                 case .groups: groups
+                case .commands: DockCommandEditor(dock: dock, commands: dock.commands)
                 case .folders: folders
                 }
             }
@@ -372,6 +373,7 @@ private struct WidgetBadge: View {
         case .events: ("calendar", .red)
         case .weather: ("cloud.sun.fill", .cyan)
         case .group: ("square.grid.2x2.fill", .teal)
+        case .command(let command): ("terminal.fill", Color(tile: command.color))
         }
     }
 }
@@ -387,6 +389,7 @@ private extension DockWidget {
         case .events: "Минуты до ближайшей встречи. Щелчок — неделя"
         case .weather: "Небо и градусы. Оживает, когда погода меняется"
         case .group(let group): "Программ: \(group.apps.count)"
+        case .command(let command): command.command.isEmpty ? "Команда не задана" : "Обновляется раз в \(DockCommand.intervalName(command.interval))"
         }
     }
 }
