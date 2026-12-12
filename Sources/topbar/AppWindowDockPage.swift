@@ -199,16 +199,28 @@ struct DockPage: View {
 
     private func toggle(_ entry: DockEntry, _ on: Bool) { dock.edit { on ? $0.insert(entry) : $0.removeEntry(entry.id) } }
 
-    /// Что виджету нужно от владельца (доступ к календарю, город) — над плитками, чтобы не пряталось за краем окна;
+    /// Что виджету нужно от владельца (доступ к календарю, город) — под плитками: над ними оно сдвигало плитку
+    /// из-под только что нажавшего курсора. Включили такой виджет — полка сама докручивает до настройки;
     /// полка прокручивается, а окно не растёт.
     private var widgets: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if dock.book.contains(DockEntry.widget(.events).id) { CalendarAccessRow(calendar: dock.calendar) }
-                if dock.book.contains(DockEntry.widget(.weather).id) { WeatherCityPicker(weather: dock.weather) }
-                widgetGrid
+        let hasEvents = dock.book.contains(DockEntry.widget(.events).id)
+        let hasWeather = dock.book.contains(DockEntry.widget(.weather).id)
+        return ScrollViewReader { shelf in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    widgetGrid
+                    if hasEvents { CalendarAccessRow(calendar: dock.calendar).id(DockWidget.events.tileId) }
+                    if hasWeather { WeatherCityPicker(weather: dock.weather).id(DockWidget.weather.tileId) }
+                }
             }
+            .onChange(of: hasEvents) { _, isOn in if isOn { reveal(DockWidget.events.tileId, in: shelf) } }
+            .onChange(of: hasWeather) { _, isOn in if isOn { reveal(DockWidget.weather.tileId, in: shelf) } }
         }
+    }
+
+    private func reveal(_ id: String, in shelf: ScrollViewProxy) {
+        // Строка появляется в этом же проходе: прокрутка к ней — в следующем.
+        DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.25)) { shelf.scrollTo(id, anchor: .bottom) } }
     }
 
     private var widgetGrid: some View {
