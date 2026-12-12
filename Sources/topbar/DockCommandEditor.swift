@@ -31,6 +31,15 @@ struct DockCommandEditor: View {
                     .frame(maxWidth: .infinity)
             }
         }
+        .onAppear { take(dock.focus) }
+        .onChange(of: dock.focus) { _, focus in take(focus) }
+    }
+
+    /// Значок своего виджета попросил «Изменить»: выбрать его.
+    private func take(_ focus: SystemDockController.Focus?) {
+        guard case .command(let id) = focus else { return }
+        if dock.book.commands.contains(where: { $0.id == id }) { selectedId = id }
+        dock.focus = nil
     }
 
     private func form(_ command: DockCommand) -> some View {

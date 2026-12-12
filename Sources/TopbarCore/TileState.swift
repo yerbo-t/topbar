@@ -105,6 +105,9 @@ public enum TileAction: Codable, Equatable, Sendable {
     case askCalendar
     /// Запустить команду своего виджета сейчас. Только номер: объявление может послать любая программа, текст команды им не передаётся.
     case runCommand(id: String)
+    /// Открыть окно topbar сразу там, где это правится: выбор города, свой виджет.
+    case chooseCity
+    case editCommand(id: String)
 
     public static func name(main: String) -> String { SystemDockTile.identifierPrefix(main: main) + "action" }
 

@@ -228,7 +228,7 @@ struct TileChoices: View {
                 } else {
                     Text(weather.isFailing ? "Нет связи со службой погоды." : "Прогноз загружается.").foregroundStyle(.secondary).padding(.horizontal, 8)
                 }
-                TileRow(isOn: false) { close(false); ask(.configure) } label: {
+                TileRow(isOn: false) { close(false); ask(.chooseCity) } label: {
                     Image(systemName: "mappin.and.ellipse").frame(width: 12)
                     Text("Другой город…")
                 }
@@ -238,7 +238,7 @@ struct TileChoices: View {
             VStack(alignment: .leading, spacing: 8) {
                 heading("Погода")
                 Text("Город выбирается в настройках Dock.").foregroundStyle(.secondary).padding(.horizontal, 8)
-                TileRow(isOn: false) { close(false); ask(.configure) } label: {
+                TileRow(isOn: false) { close(false); ask(.chooseCity) } label: {
                     Image(systemName: "mappin.and.ellipse").frame(width: 12)
                     Text("Выбрать город…")
                 }
@@ -275,7 +275,7 @@ struct TileChoices: View {
                 Text(result?.isRunning == true ? "Выполняется…" : "Обновить")
             }
             .disabled(result?.isRunning == true)
-            TileRow(isOn: false) { close(false); ask(.configure) } label: {
+            TileRow(isOn: false) { close(false); ask(.editCommand(id: model.config.commandId ?? "")) } label: {
                 Image(systemName: "slider.horizontal.3").frame(width: 12)
                 Text("Изменить…")
             }

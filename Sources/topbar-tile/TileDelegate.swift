@@ -193,7 +193,7 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
                 }
                 menu.addItem(.separator())
             }
-            add(model.state.weather == nil ? "Выбрать город…" : "Другой город…", #selector(request(_:)), TileAction.configure.encoded)
+            add(model.state.weather == nil ? "Выбрать город…" : "Другой город…", #selector(request(_:)), TileAction.chooseCity.encoded)
         case .command:
             // На полноэкранном столе окошка не открыть: ответ целиком — здесь.
             let result = model.command
@@ -204,7 +204,7 @@ final class TileDelegate: NSObject, NSApplicationDelegate {
             if menu.items.isEmpty { menu.addItem(withTitle: result?.isRunning == true ? "Команда выполняется…" : "Ответа ещё не было", action: nil, keyEquivalent: "") }
             menu.addItem(.separator())
             add("Обновить", #selector(request(_:)), TileAction.runCommand(id: model.config.commandId ?? "").encoded)
-            add("Изменить…", #selector(request(_:)), TileAction.configure.encoded)
+            add("Изменить…", #selector(request(_:)), TileAction.editCommand(id: model.config.commandId ?? "").encoded)
         case .music:
             guard let music = model.state.music else { break }
             menu.addItem(withTitle: music.title, action: nil, keyEquivalent: "")

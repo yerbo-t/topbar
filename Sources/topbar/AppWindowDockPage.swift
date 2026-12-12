@@ -35,6 +35,8 @@ struct DockPage: View {
             footer
         }
         .padding(.horizontal, 24).padding(.bottom, 16)
+        .onAppear { take(dock.focus) }
+        .onChange(of: dock.focus) { _, focus in take(focus) }
         .onAppear {
             dock.readRow()
             let home = NSHomeDirectory()
@@ -43,6 +45,15 @@ struct DockPage: View {
                                             "/System/Applications/Utilities", home + "/Applications"])
                 .map { DockApp(bundleId: $0.bundleId, path: $0.path, name: (FileManager.default.displayName(atPath: $0.path) as NSString).deletingPathExtension) }
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        }
+    }
+
+    /// Значок попросил открыть нужную вкладку. Какой свой виджет выбрать, решает уже вкладка «Свои».
+    private func take(_ focus: SystemDockController.Focus?) {
+        switch focus {
+        case .widgets: shelf = .widgets; dock.focus = nil
+        case .command: shelf = .commands
+        case nil: break
         }
     }
 

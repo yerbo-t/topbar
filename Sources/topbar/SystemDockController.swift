@@ -21,6 +21,9 @@ final class SystemDockController: ObservableObject {
     let weather: DockWeather
     let commands = DockCommands()
     var onShowWindow: (() -> Void)?
+    /// Где открыть страницу Dock по просьбе значка. Страница забирает и сбрасывает.
+    enum Focus: Equatable { case widgets, command(String) }
+    @Published var focus: Focus?
     /// ⌃⌥ и цифра меняют профиль.
     @Published var areShortcutsOn = UserDefaults.standard.object(forKey: SystemDockController.shortcutsKey) as? Bool ?? true {
         didSet {
@@ -332,6 +335,8 @@ final class SystemDockController: ObservableObject {
         case .musicNext: island.mediaNext()
         case .musicPrevious: island.mediaPrevious()
         case .configure: onShowWindow?()
+        case .chooseCity: focus = .widgets; onShowWindow?()
+        case .editCommand(let id): focus = .command(id); onShowWindow?()
         case .askCalendar: calendar.requestAccess()
         // Запускается только то, что стоит в ряду: номер из объявления сам по себе ничего не решает.
         case .runCommand(let id): if let command = commandsInRow.first(where: { $0.id == id }) { commands.run(command) }

@@ -3,7 +3,7 @@ import XCTest
 
 final class TileStateTests: XCTestCase {
     func testActionSurvivesTheTrip() {
-        for action in [TileAction.selectProfile(id: "Ж\"1"), .openSession(id: "s"), .musicToggle, .configure] {
+        for action in [TileAction.selectProfile(id: "Ж\"1"), .openSession(id: "s"), .musicToggle, .configure, .runCommand(id: "c"), .chooseCity, .editCommand(id: "c")] {
             XCTAssertEqual(TileAction(encoded: action.encoded), action)
         }
         XCTAssertNil(TileAction(encoded: "{\"rm\":{}}"))
