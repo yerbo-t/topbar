@@ -249,7 +249,7 @@ struct TileChoices: View {
     static let locale = Locale(identifier: "ru_RU")
 
     /// Часы и дни прогноза — по времени города, а не Mac.
-    static func clock(_ time: Double, offset: Int) -> String { format(time, offset: offset, "HH") }
+    static func clock(_ time: Double, offset: Int) -> String { format(time, offset: offset, "HHmm") }
     static func weekday(_ time: Double, offset: Int) -> String { format(time, offset: offset, "EEE") }
 
     private static func format(_ time: Double, offset: Int, _ template: String) -> String {

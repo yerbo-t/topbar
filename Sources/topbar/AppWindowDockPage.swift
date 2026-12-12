@@ -77,10 +77,10 @@ struct DockPage: View {
                     .textFieldStyle(.roundedBorder).frame(width: 190)
                 Slider(value: Binding(get: { min(max(dock.book.active.size ?? 64, SystemDockProfiles.sizes.lowerBound), SystemDockProfiles.sizes.upperBound) },
                                       set: { size in dock.edit { $0.active.size = size.rounded() } }), in: SystemDockProfiles.sizes) { Text("Размер значков") }
-                    .frame(width: 270)
+                    .frame(width: 230)
                 Spacer()
                 if dock.book.profiles.count > 1 {
-                    Toggle("⌃⌥ и номер", isOn: $dock.areShortcutsOn)
+                    Toggle("⌃⌥1…9", isOn: $dock.areShortcutsOn).fixedSize()
                         .help("Профиль с клавиатуры: ⌃⌥1 — первый, ⌃⌥2 — второй и дальше по порядку")
                     Button("Удалить профиль", role: .destructive) { confirmRemoval() }
                 }
@@ -199,11 +199,15 @@ struct DockPage: View {
 
     private func toggle(_ entry: DockEntry, _ on: Bool) { dock.edit { on ? $0.insert(entry) : $0.removeEntry(entry.id) } }
 
+    /// Что виджету нужно от владельца (доступ к календарю, город) — над плитками, чтобы не пряталось за краем окна;
+    /// полка прокручивается, а окно не растёт.
     private var widgets: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            widgetGrid
-            if dock.book.contains(DockEntry.widget(.events).id) { CalendarAccessRow(calendar: dock.calendar) }
-            if dock.book.contains(DockEntry.widget(.weather).id) { WeatherCityPicker(weather: dock.weather) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if dock.book.contains(DockEntry.widget(.events).id) { CalendarAccessRow(calendar: dock.calendar) }
+                if dock.book.contains(DockEntry.widget(.weather).id) { WeatherCityPicker(weather: dock.weather) }
+                widgetGrid
+            }
         }
     }
 
