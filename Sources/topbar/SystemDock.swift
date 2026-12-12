@@ -2,13 +2,15 @@ import AppKit
 import TopbarCore
 
 /// До 0.4 topbar умел заменять системный Dock своим и прятал системный. Оборвись тот запуск, Dock остался бы спрятанным:
-/// возвращаем его, и больше здесь ничего нет.
+/// возвращаем его и забываем настройки своего Dock, больше здесь ничего нет.
 enum SystemDock {
     private static let backupKey = "dockSystemBackup"
+    private static let ownDockKeys = ["dockEnabled", "dockItems", "dockProfiles", "dockStyle", "dockWasUsed"]
     private static let domain = "com.apple.dock" as CFString
 
-    static func restoreIfLeftHidden() {
+    static func cleanUpAfterOwnDock() {
         let defaults = UserDefaults.standard
+        for key in ownDockKeys { defaults.removeObject(forKey: key) }
         guard let data = defaults.data(forKey: backupKey), let backup = try? JSONDecoder().decode(SystemDockBackup.self, from: data) else { return }
         defaults.removeObject(forKey: backupKey)
         CFPreferencesAppSynchronize(domain)

@@ -42,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = CommandLine.arguments.firstIndex(of: "--debug-dock-preview"), i + 1 < CommandLine.arguments.count {
             dock = SystemDockController(island: model, preview: NSDictionary(contentsOfFile: CommandLine.arguments[i + 1]) as? [String: Any] ?? [:])
         } else {
-            SystemDock.restoreIfLeftHidden()
+            SystemDock.cleanUpAfterOwnDock()
             dock = SystemDockController(island: model)
         }
         dock.start()

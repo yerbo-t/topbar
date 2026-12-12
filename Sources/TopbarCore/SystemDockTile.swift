@@ -1,9 +1,8 @@
 import Foundation
 
-/// Что владелец включил из живых значков системного Dock.
+/// Таймер в системном Dock, включённый до профилей (0.3.x).
 public struct SystemDockTileSettings: Codable, Equatable, Sendable {
     public var isTimerOn = false
-    public var groupIds: Set<String> = []
     public init() {}
 }
 
@@ -74,15 +73,6 @@ public struct SystemDockTile: Equatable, Sendable {
          "NSHighResolutionCapable": true,
          Self.mainKey: main,
          Self.configKey: configPath]
-    }
-
-    /// Группы всех профилей, каждая один раз; первым берётся активный профиль.
-    public static func groups(in book: DockProfiles) -> [DockGroup] {
-        var seen: Set<String> = []
-        return ([book.active] + book.profiles).flatMap(\.items).compactMap { item in
-            guard case .group(let group) = item, seen.insert(group.id).inserted else { return nil }
-            return group
-        }
     }
 
     public static func id(forGroup groupId: String) -> String {

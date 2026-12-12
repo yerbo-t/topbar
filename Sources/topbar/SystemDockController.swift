@@ -6,9 +6,8 @@ import TopbarCore
 @MainActor
 final class SystemDockController: ObservableObject {
     private static let bookKey = "systemDockProfiles"
-    /// Значки, включённые до профилей: работают как прежде, пока владелец не займётся рядом.
+    /// Таймер, включённый до профилей: работает как прежде, пока владелец не займётся рядом.
     private static let oldTilesKey = "systemDockTiles"
-    private static let oldProfilesKey = "dockProfiles"
     /// Правки идут одна за другой, а Dock на каждую перезапускается: ждём, пока они утихнут.
     private static let editPause: Duration = .milliseconds(1200)
 
@@ -51,8 +50,7 @@ final class SystemDockController: ObservableObject {
         } else {
             isManaging = false
             let old = load(SystemDockTileSettings.self, Self.oldTilesKey) ?? SystemDockTileSettings()
-            let groups = load(DockProfiles.self, Self.oldProfilesKey).map(SystemDockTile.groups(in:)) ?? []
-            oldWidgets = (old.isTimerOn ? [.timer] : []) + groups.filter { old.groupIds.contains($0.id) && !$0.apps.isEmpty }.map(DockWidget.group)
+            oldWidgets = old.isTimerOn ? [.timer] : []
             book = SystemDockProfiles(entries: [], size: nil)
         }
         readRow()
@@ -90,7 +88,7 @@ final class SystemDockController: ObservableObject {
         // Ряда в настройках нет вовсе — Dock ещё не записал его: пустым профиль от этого не становится.
         guard prefs[SystemDockRow.appsKey] != nil else { return }
         canEdit = true
-        let entries = row.read(prefs, known: book.groups + oldWidgets.compactMap { if case .group(let group) = $0 { group } else { nil } })
+        let entries = row.read(prefs, known: book.groups)
         let size = (prefs[SystemDockRow.sizeKey] as? NSNumber)?.doubleValue
         guard isManaging else {
             book = SystemDockProfiles(entries: entries, size: size)

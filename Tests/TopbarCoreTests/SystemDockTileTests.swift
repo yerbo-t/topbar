@@ -40,13 +40,6 @@ final class SystemDockTileTests: XCTestCase {
         XCTAssertNotEqual(tile.stamp(program: "1"), old)
     }
 
-    func testGroupsOfAllProfilesAreListedOnce() {
-        var book = DockProfiles(items: [.group(group("a", "Работа"))])
-        book.add(id: "second", name: "Второй")
-        book.active.items.append(.group(group("b", "Игры")))
-        XCTAssertEqual(SystemDockTile.groups(in: book).map(\.id), ["a", "b"])
-    }
-
     func testOnlyBundlesOfVanishedGroupsAreOrphans() {
         XCTAssertEqual(SystemDockTile.orphans(["timer", "group-a", "group-gone"], groups: [group("a", "Работа")]), ["group-gone"])
     }

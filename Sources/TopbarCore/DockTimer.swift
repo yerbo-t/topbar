@@ -1,6 +1,6 @@
 import Foundation
 
-/// Таймер и секундомер на своём Dock и на значке в системном. Время — настенное, в секундах: сон Mac тоже считается.
+/// Таймер и секундомер на значке в системном Dock. Время — настенное, в секундах: сон Mac тоже считается.
 public struct DockTimer: Codable, Equatable, Sendable {
     public enum State: Codable, Equatable, Sendable {
         case idle
