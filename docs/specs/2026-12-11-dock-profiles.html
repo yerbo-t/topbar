@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Dock по профилям</title>
+<meta name="claude:search" content="Кликабельный прототип профилей системного Dock macOS в topbar: значок профиля меняет весь ряд программ, виджетов и папок одним щелчком, ниже редактор ряда с перетаскиванием и список анимированных виджетов.">
+<style>
+/* Прототип поведения, вид значков — «А. Как родные macOS». Ряд и подложку рисует macOS, topbar управляет составом. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f3f1,#17181b);--ink:light-dark(#17181b,#ededea);--soft:light-dark(#5d5f66,#a6a8b0);--line:light-dark(#d4d4cf,#34363d);--field:light-dark(#fff,#202126);--on:light-dark(#2459c9,#8db2ff)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1144px;margin:0 auto;padding:32px 24px 64px}
+h1{font-size:32px;line-height:1.1;margin:0 0 8px}
+h2{font-size:21px;line-height:1.2;margin:44px 0 4px}
+p{margin:0;max-width:72ch;color:var(--soft)}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid #3f7cf0;outline-offset:2px}
+.desk{position:relative;height:390px;margin-top:20px;border-radius:14px;overflow:hidden;background:radial-gradient(900px 420px at 18% 110%,#f0a36b,transparent 70%),radial-gradient(800px 500px at 88% 0%,#4b7fb8,transparent 70%),linear-gradient(160deg,#7fa6c9,#b98f8d 60%,#d88f63)}
+.dock{--s:clamp(30px,calc((100vw - 110px)/var(--n,12)),64px);position:absolute;left:50%;bottom:10px;translate:-50% 0;display:flex;align-items:flex-end;height:calc(var(--s) + 14px);padding:0 8px 9px;border-radius:24px;background:rgba(236,238,244,.34);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 8px 24px rgba(20,20,40,.18);backdrop-filter:blur(24px) saturate(1.5)}
+.t{position:relative;flex:none;width:calc(var(--s)*var(--k,1));height:calc(var(--s)*var(--k,1));padding:0;border:0;background:none;cursor:pointer}
+.t svg{display:block;width:100%;height:100%}
+.t.run::after{content:"";position:absolute;left:50%;bottom:-5px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:rgba(20,20,30,.75)}
+.t span{position:absolute;left:50%;bottom:calc(100% + 6px);translate:-50% 0;padding:3px 10px;border-radius:8px;background:rgba(30,31,36,.9);color:#fff;font-size:13px;white-space:nowrap;opacity:0;pointer-events:none;z-index:2}
+.t:hover span,.t:focus-visible span{opacity:1}
+.sep{flex:none;width:1px;height:calc(var(--s)*.8);margin:0 7px calc(var(--s)*.1);background:rgba(20,20,40,.28)}
+.pop{position:absolute;bottom:112px;width:264px;padding:14px;border-radius:18px;background:rgba(30,31,36,.95);color:#f4f4f6;font-size:14px;line-height:1.35;box-shadow:0 12px 32px rgba(10,10,20,.35),inset 0 0 0 1px rgba(255,255,255,.12);z-index:1}
+.pop[hidden]{display:none}
+.pop>b{display:block;font-size:18px;font-weight:600;margin-bottom:8px}.pop small{font-size:13px;color:#b9bbc4}
+.pop button{width:100%;min-height:44px;display:flex;align-items:center;gap:10px;padding:0 10px;border:0;border-radius:10px;background:none;text-align:left;cursor:pointer}
+.pop button:hover,.pop button[aria-pressed=true]{background:rgba(255,255,255,.14)}
+.pop button i{width:12px;height:12px;border-radius:50%;flex:none}
+.pop .row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid rgba(255,255,255,.1)}
+.edit{margin-top:14px;padding:16px;border-radius:14px;border:1px solid var(--line);background:var(--field)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tabs button,.add button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:none;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs label{display:flex;gap:8px;align-items:center;margin-left:auto;color:var(--soft)}
+.tabs input{width:170px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.line{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px;padding:10px;border-radius:12px;background:var(--bg);min-height:88px}
+.chip{position:relative;width:64px;height:68px;padding:0;border:0;background:none;cursor:grab;border-radius:10px;touch-action:none}
+.chip svg{width:64px;height:64px;display:block;pointer-events:none}
+.chip.drag{opacity:.35}.chip.over{box-shadow:-3px 0 0 var(--on)}
+.add{display:grid;grid-template-columns:110px 1fr;gap:10px 14px;margin-top:14px;align-items:start}
+.add>b{line-height:44px}
+.add>div{display:flex;flex-wrap:wrap;gap:8px}
+.add button{display:flex;align-items:center;gap:6px;padding:0 12px 0 6px}
+.add button svg{width:34px;height:34px}
+.add button[aria-pressed=true]{border-color:var(--on);box-shadow:inset 0 0 0 1px var(--on)}
+.kit{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+.kit div{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:center;padding:12px;border-radius:14px;background:var(--field);border:1px solid var(--line)}
+.kit svg{width:96px;height:96px}.kit small{display:block;font-size:14px;line-height:1.35;color:var(--soft);margin-top:4px}
+.kit em{font-style:normal;color:var(--ink)}
+ul{margin:10px 0 0;padding-left:20px;max-width:76ch;color:var(--soft)}li{margin:6px 0}
+@media(max-width:900px){.kit{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){main{padding:24px 16px 48px}.kit,.add{grid-template-columns:1fr}.add>b{line-height:1.5}.add{gap:6px}.tabs label{margin-left:0}.desk{height:370px}}
+@keyframes ring{0%{r:30px;opacity:.9}100%{r:47px;opacity:0}}
+@keyframes drift{0%,100%{transform:translateX(-4px)}50%{transform:translateX(6px)}}
+@keyframes fall{0%{transform:translateY(-10px);opacity:0}20%{opacity:1}100%{transform:translateY(30px);opacity:0}}
+@keyframes eq{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+.ring{opacity:0}
+@media(prefers-reduced-motion:no-preference){
+.t{transition:width .09s linear,height .09s linear}
+.ring{animation:ring 1.8s ease-out infinite}.drift{animation:drift 7s ease-in-out infinite}
+.fall{animation:fall 2.6s linear infinite}.eq{animation:eq .9s ease-in-out infinite;transform-box:fill-box;transform-origin:bottom}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Dock по профилям</h1>
+<p>Щёлкни по первому значку ряда и выбери профиль: сменится весь Dock. Остальные виджеты тоже открываются щелчком. Программы, данные и профили здесь выдуманы.</p>
+<div class="desk" id="desk"><div class="pop" id="pop" hidden></div><div class="dock" id="dock"></div></div>
+
+<h2>Настройка профиля</h2>
+<p>Всё в одном окне topbar, и Dock выше меняется сразу. Перетащи значок, чтобы переставить; щёлкни по нему, чтобы убрать. С клавиатуры: стрелки переставляют, Delete убирает.</p>
+<div class="edit">
+<div class="tabs" id="tabs"></div>
+<div class="line" id="line" aria-label="Ряд профиля"></div>
+<div class="add" id="add"></div>
+</div>
+
+<h2>Виджеты</h2>
+<p>Двигаются, только когда есть чему: играет музыка, сессия ждёт ответа, идёт снег. В остальное время значок стоит и не тратит батарею.</p>
+<div class="kit" id="kit"></div>
+
+<h2>Как это работает каждый день</h2>
+<ul>
+<li>Первый профиль — твой нынешний Dock, целиком. Прежний ряд хранится отдельно и возвращается одной кнопкой.</li>
+<li>Настраивать можно и прямо в Dock: перетащил или убрал значок мышью, и topbar запомнит это в текущем профиле.</li>
+<li>У каждого профиля свой размер значков: короткий ряд не раздувается, длинный не мельчает.</li>
+<li>Профиль меняется только по твоему щелчку: значком в Dock, с панели topbar в строке меню или сочетанием клавиш.</li>
+<li>Программы при смене профиля не закрываются и не запускаются.</li>
+</ul>
+
+<h2>Что ещё не измерено</h2>
+<ul>
+<li>Как быстро меняется ряд. Если macOS примет новый ряд на ходу, смена будет мгновенной, иначе Dock на миг исчезнет и появится снова.</li>
+<li>Сколько батареи берёт движение на значке. От этого зависит, какие виджеты будут двигаться и насколько плавно.</li>
+</ul>
+
+<h2>Чего macOS не даст</h2>
+<ul>
+<li>Запущенная программа видна в Dock, даже если её нет в профиле: она встаёт справа, пока её не закроешь.</li>
+<li>Finder и корзина стоят всегда, по краям ряда.</li>
+<li>У каждого виджета точка под значком и место в ⌘Tab.</li>
+<li>В полноэкранном режиме обычный щелчок по виджету уводит на рабочий стол. Там профиль меняется правой кнопкой или сочетанием клавиш.</li>
+</ul>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+let left=760,total=1500,open=null,uid=0;
+const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+const grad=(a,b,dir='x2="0" y2="1"')=>{const id='g'+(++uid);return [`<linearGradient id="${id}" x1="0" y1="0" ${dir}><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`,`url(#${id})`]};
+const plate=(a,b,inner)=>{const [d,f]=grad(a,b);return d+`<rect x="14" y="14" width="100" height="100" rx="23" fill="${f}"/>`+inner};
+const clip=inner=>{const id='c'+(++uid);return `<clipPath id="${id}"><rect x="14" y="14" width="100" height="100" rx="23"/></clipPath><g clip-path="url(#${id})">${inner}</g>`};
+const txt=(x,y,size,fill,s,w=600)=>`<text x="${x}" y="${y}" font-size="${size}" font-weight="${w}" fill="${fill}" text-anchor="middle" style="font-variant-numeric:tabular-nums">${s}</text>`;
+const arc=(r,part,color,width,track)=>{const c=2*Math.PI*r;return `<circle cx="64" cy="64" r="${r}" fill="none" stroke="${track}" stroke-width="${width}"/><circle cx="64" cy="64" r="${r}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="${c*part} ${c}" transform="rotate(-90 64 64)"/>`};
+const line=(d,w=7,c='#fff')=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const apps={
+ browser:['Браузер','#5fb7ff','#1763d6','<circle cx="64" cy="64" r="30" fill="none" stroke="#fff" stroke-width="6"/><path d="M78 50 69 69 50 78 59 59z" fill="#fff"/>'],
+ code:['Редактор кода','#3d8bea','#1c4fa8',line('M50 48 34 64l16 16M78 48l16 16-16 16')],
+ term:['Терминал','#4a4c55','#17181c',line('M38 50l14 13-14 13M60 80h26')],
+ base:['База данных','#f2b35c','#b8691c','<ellipse cx="64" cy="44" rx="27" ry="10" fill="#fff"/><path d="M37 52v30c0 13 54 13 54 0V52c-8 11-46 11-54 0z" fill="#fff" fill-opacity=".85"/>'],
+ chat:['Мессенджер','#62d6f5','#1a8fd0','<path d="M34 62c0-34 60-34 60 0 0 24-26 28-38 24l-16 8 3-15c-6-5-9-10-9-17z" fill="#fff"/>'],
+ mail:['Почта','#6cc0ff','#1c6fe0','<rect x="34" y="44" width="60" height="42" rx="7" fill="#fff"/>'+line('M38 50l26 20 26-20',5,'#2b7fe8')],
+ notes:['Заметки','#fff7d8','#f3e3a0','<rect x="14" y="14" width="100" height="26" fill="#f5c433"/>'+line('M36 58h56M36 74h56M36 90h34',5,'#a98f3a')],
+ call:['Созвоны','#66dd80','#1f9d44','<rect x="32" y="46" width="42" height="36" rx="9" fill="#fff"/><path d="M78 58l18-10v32L78 70z" fill="#fff"/>'],
+ video:['Видео','#ff8577','#cf2f24','<path d="M52 42v44l36-22z" fill="#fff"/>'],
+ books:['Книги','#ffb15a','#e8731a',line('M64 48v38M64 48c-8-7-20-8-30-5v36c10-3 22-2 30 7 8-9 20-10 30-7V43c-10-3-22-2-30 5',6)]};
+const folders={work:['Папка «Проекты»'],down:['Папка «Загрузки»']};
+const folder=down=>{const [d,f]=grad('#8fd0ff','#3f93e6');return d+`<path d="M16 36a9 9 0 0 1 9-9h24l10 11h44a9 9 0 0 1 9 9v46a9 9 0 0 1-9 9H25a9 9 0 0 1-9-9z" fill="#3a87d6"/><path d="M16 52h96v41a9 9 0 0 1-9 9H25a9 9 0 0 1-9-9z" fill="${f}"/>`+(down?line('M64 62v24M54 77l10 10 10-10',6):line('M50 68 41 77l9 9M78 68l9 9-9 9',6))};
+const cloud=(x,y,k)=>`<path transform="translate(${x} ${y}) scale(${k})" d="M14 34a12 12 0 0 1 1-24 17 17 0 0 1 32-3 13.500 13.500 0 0 1 2 27z" fill="#fff"/>`;
+const mini=(x,y,s,k)=>`<svg x="${x}" y="${y}" width="${s}" height="${s}" viewBox="14 14 100 100">${face(k)}</svg>`;
+const widgets={
+ profile:['Профиль','Цвет и буква текущего профиля. По щелчку: список, выбор меняет весь Dock.',0,()=>{const p=now();return plate('#fdfdfd','#dfe1e7',`<rect x="30" y="30" width="68" height="46" rx="14" fill="${p.color}"/>`+txt(64,63,30,'#fff',esc(p.name[0]||'?'),700)+['#9a9ca6','#9a9ca6','#9a9ca6'].map((c,i)=>`<rect x="${34+i*22}" y="86" width="16" height="16" rx="5" fill="${i===Math.max(0,book.indexOf(p))%3?p.color:c}"/>`).join(''))}],
+ claude:['Сессии Claude','Сколько сессий ждёт тебя. По щелчку: список, выбор открывает сессию. <em>Пульсирует</em>, пока ждут.',1,()=>plate('#3c3f4a','#1b1d24',`<circle class="ring" cx="64" cy="64" r="30" fill="none" stroke="#ff9f0a" stroke-width="4"/><circle cx="64" cy="64" r="29" fill="#ff9f0a"/>`+txt(64,77,36,'#241500','2',700))],
+ limits:['Лимиты Claude','Расход за пять часов. По щелчку: неделя и время сброса. Кольцо <em>плавно дорастает</em>.',0,()=>plate('#3c3f4a','#1b1d24',arc(37,.37,'#46c777',8,'rgba(255,255,255,.14)')+txt(64,73,25,'#fff','37%'))],
+ timer:['Таймер','Отсчёт и секундомер. По щелчку: выбор времени. Кольцо <em>убывает</em>, в конце значок подпрыгивает.',1,()=>plate('#fdfdfd','#e2e3e7',[...Array(12)].map((_,i)=>`<path d="M64 20v5" stroke="#a3a5ae" stroke-width="2.500" stroke-linecap="round" transform="rotate(${i*30} 64 64)"/>`).join('')+arc(33,left/total,'#ff8f1f',8,'#d5d7dd')+txt(64,70,18,'#17181b',mmss(left),700))],
+ music:['Музыка','Обложка трека. По щелчку: пауза и переключение. Полоски <em>играют</em> вместе с музыкой.',1,()=>{const [d,f]=grad('#ffb27a','#7b2d6e','x2="1" y2="1"');return clip(d+`<rect x="14" y="14" width="100" height="100" fill="${f}"/><circle cx="78" cy="46" r="20" fill="#ffe3b8"/><path d="M14 84q26-26 50-8t50-10v48H14z" fill="#3a1b4f"/>`+[0,1,2,3].map(i=>`<rect class="eq" style="animation-delay:-${i*.23}s" x="${28+i*11}" y="78" width="7" height="26" rx="3.500" fill="#fff"/>`).join(''))}],
+ event:['Ближайшее событие','Сколько осталось до встречи. По щелчку: день целиком и вход в созвон. Нужен доступ к календарю.',0,()=>plate('#fff','#fff',clip('<rect x="14" y="14" width="100" height="31" fill="#e5392f"/>')+txt(64,36,18,'#fff','Созвон')+txt(64,84,38,'#17181b','37',500)+txt(64,102,15,'#6b6d75','минут',500))],
+ weather:['Погода','Небо и градусы в твоём городе. По щелчку: часы и дни вперёд. Облака <em>плывут</em>, снег и дождь <em>идут</em>.',1,()=>{const [d,f]=grad('#2f7fd6','#9fd0f5');return clip(d+`<rect x="14" y="14" width="100" height="100" fill="${f}"/><circle cx="46" cy="40" r="16" fill="#ffd84d"/><g class="drift">${cloud(44,30,1)}</g>`+[[50,0],[68,.9],[86,1.7]].map(([x,t])=>`<circle class="fall" style="animation-delay:-${t}s" cx="${x}" cy="72" r="3" fill="#fff"/>`).join('')+txt(50,106,28,'#fff','−4°'))}],
+ group:['Группа программ','До четырёх программ на значке, внутри сколько угодно. По щелчку: весь набор.',0,()=>plate('#dfe3ea','#b9c0cb',['chat','mail','call','notes'].map((k,i)=>mini(25+(i%2)*42,25+(i>>1)*42,36,k)).join(''))],
+ own:['Свой виджет','Любая твоя команда: остаток на счёте, состояние сервера. Задаёшь название, цвет и как часто обновлять.',0,()=>plate('#2fa36b','#12613c',line('M30 70h14l8-22 13 40 9-18h24',6)+txt(64,42,17,'#fff','Сервер'))]};
+const esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const face=k=>apps[k]?plate(apps[k][1],apps[k][2],'').replace(/$/,clip(apps[k][3])):folders[k]?folder(k==='down'):widgets[k][3]();
+const title=k=>(apps[k]||folders[k]||widgets[k])[0];
+const svg=k=>`<svg viewBox="0 0 128 128" aria-hidden="true">${face(k)}</svg>`;
+const book=[
+ {name:'Разработка',color:'#2f6fe4',row:['profile','browser','code','term','base','claude','limits','timer','work']},
+ {name:'Общение',color:'#1f9d55',row:['profile','browser','chat','mail','call','notes','event','group','down']},
+ {name:'Отдых',color:'#c2477f',row:['profile','browser','video','books','music','weather','down']}];
+const colors=['#b8691c','#7a4fd0','#1a8fa6','#b03a2e'];
+let cur=0; const now=()=>book[cur];
+const running=['browser','chat'];
+const dock=()=>{const r=now().row,first=r.filter(k=>!folders[k]),last=r.filter(k=>folders[k]),extra=running.filter(k=>!r.includes(k));
+ const cell=(k,x)=>`<button class="t ${widgets[k]||running.includes(k)?'run':''}" type="button" data-k="${k}" aria-label="${title(k)}">${svg(k)}<span>${title(k)}${x?' · запущена, не из профиля':''}</span></button>`;
+ $('dock').style.setProperty('--n',r.length+extra.length+1.5);
+ $('dock').innerHTML=first.map(k=>cell(k)).join('')+(extra.length?'<div class="sep"></div>'+extra.map(k=>cell(k,1)).join(''):'')+(last.length?'<div class="sep"></div>'+last.map(k=>cell(k)).join(''):'')};
+const rows=(head,list)=>`<b>${head}</b>`+list.map(([a,b])=>`<div class="row"><span>${a}</span><small>${b}</small></div>`).join('');
+const pops={
+ profile:()=>'<b>Профиль</b>'+book.map((p,i)=>`<button type="button" data-p="${i}" aria-pressed="${i===cur}"><i style="background:${p.color}"></i>${esc(p.name)}</button>`).join(''),
+ claude:()=>rows('Сессии Claude',[['Починить вход','ждёт ответа'],['Отчёт за неделю','ждёт разрешения'],['Новый экран','работает']]),
+ limits:()=>rows('Лимиты Claude',[['5 часов · 37%','сброс в 14:20'],['Неделя · 83%','сброс во вторник']]),
+ timer:()=>rows('Таймер',[['Осталось',`<span id="clock">${mmss(left)}</span>`],['Запустить','5, 10, 25 мин'],['Секундомер','с нуля']]),
+ music:()=>rows('Ночной маршрут',[['Demo Tape','1:24 из 3:25'],['Кнопки','назад, пауза, дальше']]),
+ event:()=>rows('Сегодня',[['Созвон по проекту','через 37 мин'],['Ужин','19:00']]),
+ weather:()=>rows('−4°, снег',[['12:00','−3°'],['Завтра','−6…−1°']]),
+ group:()=>rows('Связь',[['Мессенджер','открыть'],['Почта','открыть'],['Созвоны','открыть'],['Заметки','открыть']]),
+ own:()=>rows('Сервер',[['Состояние','работает'],['Обновлено','минуту назад']])};
+const pop=()=>{const p=$('pop'),t=open&&$('dock').querySelector(`[data-k="${open}"]`);if(!t||!pops[open]){p.hidden=true;open=null;return}p.innerHTML=pops[open]();p.hidden=false;const a=t.getBoundingClientRect(),d=$('desk').getBoundingClientRect();p.style.left=Math.max(8,Math.min(d.width-272,a.left+a.width/2-d.left-132))+'px'};
+const editor=()=>{$('tabs').innerHTML=book.map((p,i)=>`<button type="button" data-p="${i}" aria-pressed="${i===cur}">${esc(p.name)}</button>`).join('')+`<button type="button" id="new">Новый профиль</button><label>Название <input id="name" maxlength="20" value="${esc(now().name)}"></label>`;
+ strip();
+ const group=(head,set)=>`<b>${head}</b><div>${Object.keys(set).filter(k=>k!=='profile').map(k=>`<button type="button" data-k="${k}" aria-pressed="${now().row.includes(k)}">${svg(k)}${title(k)}</button>`).join('')}</div>`;
+ $('add').innerHTML=group('Программы',apps)+group('Виджеты',widgets)+group('Папки',folders)};
+const strip=()=>{$('line').innerHTML=now().row.map((k,i)=>`<button class="chip" type="button" data-i="${i}" aria-label="${title(k)}" title="${title(k)}">${svg(k)}</button>`).join('')};
+const kit=()=>{$('kit').innerHTML=Object.keys(widgets).map(k=>`<div data-w="${k}">${svg(k)}<span><b>${title(k)}</b><small>${widgets[k][1]}</small></span></div>`).join('')};
+const all=()=>{dock();pop();editor();kit()};
+const move=(a,b)=>{const r=now().row;b=Math.max(0,Math.min(r.length-1,b));r.splice(b,0,...r.splice(a,1));all();$('line').children[b]?.focus()};
+const toggle=k=>{if(k==='profile')return;const r=now().row,i=r.indexOf(k);if(i<0)r.push(k);else r.splice(i,1);all()};
+const pick=i=>{cur=i;open=null;all()};
+$('dock').addEventListener('click',e=>{const t=e.target.closest('[data-k]');if(t){open=open===t.dataset.k?null:t.dataset.k;pop()}});
+$('pop').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)pick(+b.dataset.p)});
+$('desk').addEventListener('click',e=>{if(e.target.id==='desk'){open=null;pop()}});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='new'){book.push({name:'Профиль '+(book.length+1),color:colors[(book.length-3)%colors.length],row:[...now().row]});pick(book.length-1);$('name').select()}else pick(+b.dataset.p)});
+$('tabs').addEventListener('input',e=>{now().name=e.target.value;dock();pop();kit();$('tabs').querySelectorAll('[data-p]')[cur].textContent=e.target.value;strip()});
+$('add').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b){const k=b.dataset.k;toggle(k);$('add').querySelector(`[data-k="${k}"]`).focus()}});
+let drag=null;
+$('line').addEventListener('pointerdown',e=>{const c=e.target.closest('.chip');if(c){drag={from:+c.dataset.i,x:e.clientX,y:e.clientY,moved:false};c.setPointerCapture(e.pointerId)}});
+$('line').addEventListener('pointermove',e=>{if(!drag||(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6))return;drag.moved=true;const c=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.chip');drag.to=c?+c.dataset.i:drag.to;[...$('line').children].forEach((n,i)=>{n.classList.toggle('drag',i===drag.from);n.classList.toggle('over',i===drag.to&&i!==drag.from)})});
+$('line').addEventListener('pointerup',()=>{const d=drag;drag=null;if(!d)return;if(d.moved){if(d.to!=null&&d.to!==d.from)move(d.from,d.to);else strip()}else toggle(now().row[d.from])});
+$('line').addEventListener('pointercancel',()=>{drag=null;strip()});
+$('line').addEventListener('keydown',e=>{const c=e.target.closest('.chip');if(!c)return;const i=+c.dataset.i;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();move(i,i+(e.key==='ArrowLeft'?-1:1))}else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();toggle(now().row[i]);$('line').children[Math.max(0,i-1)]?.focus()}});
+$('dock').addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;for(const t of $('dock').querySelectorAll('.t')){const r=t.getBoundingClientRect(),d=Math.abs(e.clientX-r.left-r.width/2);t.style.setProperty('--k',(1+.35*Math.max(0,1-d/150)).toFixed(3))}});
+$('dock').addEventListener('pointerleave',()=>{for(const t of $('dock').querySelectorAll('.t'))t.style.removeProperty('--k')});
+all();
+const ro=new ResizeObserver(pop);ro.observe($('desk'));
+setInterval(()=>{left=left?left-1:total;for(const s of document.querySelectorAll('#dock [data-k=timer] svg,#kit [data-w=timer] svg'))s.innerHTML=face('timer');if($('clock'))$('clock').textContent=mmss(left)},1000);
+}
+</script>
+</body>
+</html>

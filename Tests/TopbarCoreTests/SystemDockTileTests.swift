@@ -3,28 +3,15 @@ import XCTest
 
 final class SystemDockTileTests: XCTestCase {
     private let app = DockApp(bundleId: "com.apple.Safari", path: "/Applications/Safari.app", name: "Safari")
-    private func group(_ id: String, _ name: String, empty: Bool = false) -> DockGroup {
-        DockGroup(id: id, name: name, apps: empty ? [] : [app])
+    private func group(_ id: String, _ name: String) -> DockGroup {
+        DockGroup(id: id, name: name, apps: [app])
     }
 
-    func testNothingEnabledGivesNoTiles() {
-        XCTAssertEqual(SystemDockTile.wanted(SystemDockTileSettings(), groups: [group("a", "Работа")]), [])
-    }
-
-    func testEnabledTimerAndGroupBecomeTiles() {
-        var settings = SystemDockTileSettings()
-        settings.isTimerOn = true
-        settings.groupIds = ["a"]
-        let tiles = SystemDockTile.wanted(settings, groups: [group("a", "Работа"), group("b", "Игры")])
-        XCTAssertEqual(tiles.map(\.id), ["timer", "group-a"])
-        XCTAssertEqual(tiles[1].config.apps, [app])
-        XCTAssertEqual(tiles[1].appName, "Работа.app")
-    }
-
-    func testEmptyGroupGetsNoTile() {
-        var settings = SystemDockTileSettings()
-        settings.groupIds = ["a"]
-        XCTAssertEqual(SystemDockTile.wanted(settings, groups: [group("a", "Работа", empty: true)]), [])
+    func testGroupBecomesATileNamedAfterIt() {
+        let tile = SystemDockTile(.group(group("a", "Работа")))
+        XCTAssertEqual(tile.id, "group-a")
+        XCTAssertEqual(tile.config.apps, [app])
+        XCTAssertEqual(tile.appName, "Работа.app")
     }
 
     func testNameWithSlashOrDotStaysAUsableFileName() {
@@ -53,14 +40,18 @@ final class SystemDockTileTests: XCTestCase {
         XCTAssertNotEqual(tile.stamp(program: "1"), old)
     }
 
-    func testGroupsOfAllProfilesAreListedOnce() {
-        var book = DockProfiles(items: [.group(group("a", "Работа"))])
-        book.add(id: "second", name: "Второй")
-        book.active.items.append(.group(group("b", "Игры")))
-        XCTAssertEqual(SystemDockTile.groups(in: book).map(\.id), ["a", "b"])
-    }
-
     func testOnlyBundlesOfVanishedGroupsAreOrphans() {
         XCTAssertEqual(SystemDockTile.orphans(["timer", "group-a", "group-gone"], groups: [group("a", "Работа")]), ["group-gone"])
+    }
+
+    func testCommandTileCarriesColourAndIdButNotTheCommand() throws {
+        let command = DockCommand(id: "c1", name: "", command: "secret-token-call", color: "#1f9d55")
+        let tile = SystemDockTile(.command(command))
+        XCTAssertEqual(tile.id, "command-c1")
+        XCTAssertEqual(tile.appName, "Свой виджет.app")
+        XCTAssertEqual(tile.config.color, "#1f9d55")
+        XCTAssertEqual(tile.config.commandId, "c1")
+        XCTAssertFalse(tile.stamp(program: "1").contains("secret-token-call"))
+        XCTAssertEqual(SystemDockTile.orphans(["command-c1", "command-gone"], groups: [], commands: [command]), ["command-gone"])
     }
 }

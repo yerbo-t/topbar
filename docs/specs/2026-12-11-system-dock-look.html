@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Значки в системном Dock</title>
+<meta name="claude:search" content="Макет живых значков topbar в системном Dock macOS: дата, погода, музыка, таймер, лимиты Claude и группа приложений в трёх видах. Вид переключается, значки включаются и выключаются, щелчок по значку открывает его окошко, ряд увеличивается под указателем.">
+<style>
+/* Значок — 128×128 с полями 14, как у значков macOS: квадрат 100×100, угол 23. Подложка Dock — системная, её topbar не меняет. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f3f1,#17181b);--ink:light-dark(#17181b,#ededea);--soft:light-dark(#5d5f66,#a6a8b0);--line:light-dark(#d4d4cf,#34363d);--field:light-dark(#fff,#202126)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1144px;margin:0 auto;padding:32px 24px 64px}
+h1{font-size:32px;line-height:1.1;margin:0 0 8px}
+h2{font-size:21px;line-height:1.2;margin:40px 0 4px}
+p{margin:0;max-width:70ch;color:var(--soft)}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 14px}
+.seg button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 16px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:2px solid #3f7cf0;outline-offset:2px}
+.desk{position:relative;height:370px;border-radius:14px;overflow:hidden;background:radial-gradient(900px 420px at 18% 110%,#f0a36b,transparent 70%),radial-gradient(800px 500px at 88% 0%,#4b7fb8,transparent 70%),linear-gradient(160deg,#7fa6c9,#b98f8d 60%,#d88f63)}
+.dock{--s:clamp(34px,calc((100vw - 120px)/14.5),64px);position:absolute;left:50%;bottom:10px;translate:-50% 0;display:flex;align-items:flex-end;height:calc(var(--s) + 14px);padding:0 8px 9px;border-radius:24px;background:rgba(236,238,244,.34);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 8px 24px rgba(20,20,40,.18);backdrop-filter:blur(24px) saturate(1.5)}
+.t{position:relative;flex:none;width:calc(var(--s)*var(--k,1));height:calc(var(--s)*var(--k,1));padding:0;border:0;background:none;cursor:pointer}
+.t svg{display:block;width:100%;height:100%}
+.t::after{content:"";position:absolute;left:50%;bottom:-5px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:rgba(20,20,30,.75)}
+.t.idle{cursor:default}.t.idle::after{display:none}
+.t span{position:absolute;left:50%;bottom:calc(100% + 6px);translate:-50% 0;padding:3px 10px;border-radius:8px;background:rgba(30,31,36,.86);color:#fff;font-size:13px;white-space:nowrap;opacity:0;pointer-events:none}
+.t:hover span,.t:focus-visible span{opacity:1}
+.sep{flex:none;width:1px;height:calc(var(--s)*.8);margin:0 7px calc(var(--s)*.1);background:rgba(20,20,40,.28)}
+.pop{position:absolute;bottom:112px;width:264px;padding:14px;border-radius:18px;background:rgba(30,31,36,.94);color:#f4f4f6;font-size:14px;line-height:1.35;box-shadow:0 12px 32px rgba(10,10,20,.35),inset 0 0 0 1px rgba(255,255,255,.12)}
+.pop[hidden]{display:none}
+.pop b{display:block;font-size:20px;font-weight:600;margin-bottom:8px}.pop small{font-size:13px;color:#b9bbc4}
+.pop .g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pop button{font:600 14px/1 inherit;font-family:inherit;min-height:36px;border:0;border-radius:10px;background:rgba(255,255,255,.13);color:#fff;cursor:pointer}
+.pop .w{width:100%;margin-top:8px}
+.pop .row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid rgba(255,255,255,.09)}
+.bar{height:5px;border-radius:3px;background:rgba(255,255,255,.16);margin:4px 0 10px}.bar i{display:block;height:100%;border-radius:3px;background:#ffa53a}
+.kit{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+.kit label{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:center;padding:12px;border-radius:14px;background:var(--field);border:1px solid var(--line);cursor:pointer}
+.kit svg{width:96px;height:96px}.kit b{display:flex;gap:8px;align-items:center}
+.kit input{width:18px;height:18px;margin:0;accent-color:#2f6fe4}
+.kit small{display:block;font-size:14px;line-height:1.35;color:var(--soft);margin-top:4px}
+.kit label:has(input:not(:checked)) svg{opacity:.35}
+ul{margin:10px 0 0;padding-left:20px;max-width:74ch;color:var(--soft)}li{margin:6px 0}
+@media(max-width:900px){.kit{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){main{padding:24px 16px 48px}.kit{grid-template-columns:1fr}.app,.sep{display:none}.dock{--s:clamp(40px,calc((100vw - 56px)/6.4),60px)}.desk{height:370px}}
+@media(prefers-reduced-motion:no-preference){.t{transition:width .09s linear,height .09s linear}}
+</style>
+</head>
+<body>
+<main>
+<h1>Значки в системном Dock</h1>
+<p>Выбери вид и нужные значки. Проведи указателем по ряду, щёлкни по значку: откроется его окошко. Данные и соседние приложения выдуманы.</p>
+<div class="seg" id="seg" role="group" aria-label="Вид значков">
+<button type="button" data-s="mac">А. Как родные macOS</button>
+<button type="button" data-s="tint">Б. Цвет по содержимому</button>
+<button type="button" data-s="isle">В. Чёрные, как остров</button>
+</div>
+<div class="desk" id="desk"><div class="pop" id="pop" hidden></div><div class="dock" id="dock"></div></div>
+<p id="about" style="margin-top:12px"></p>
+
+<h2>Какие значки ставить</h2>
+<p>Снимешь отметку, и значок уйдёт из ряда выше. Таймер и группы уже есть в topbar, остальные нужно сделать.</p>
+<div class="kit" id="kit"></div>
+
+<h2>Чего macOS не даст</h2>
+<ul>
+<li>Значок всегда квадратный: широких плиток, как в своём Dock, не будет. Подробности живут в окошке по щелчку.</li>
+<li>Подложку ряда, её цвет и форму рисует macOS, topbar их не меняет.</li>
+<li>Каждый значок — отдельная маленькая программа: у неё точка под значком и место в ⌘Tab.</li>
+<li>В полноэкранном режиме обычный щелчок уводит на рабочий стол, поэтому всё нужное есть и в меню правой кнопки.</li>
+</ul>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const about={mac:'А: каждый значок похож на предмет: листок календаря, небо, циферблат. В ряду с обычными приложениями их не отличить от системных.',
+tint:'Б: вид, который ты выбирал для своего Dock. Плашка одного цвета и крупные цифры: читается быстрее всего, но проще на вид.',
+isle:'В: чёрные плашки с тонкими цветными линиями, продолжают остров из выреза. Выглядят одной семьёй, но среди цветных значков темнее остальных.'};
+let style='mac',open=null,left=760,total=1500;
+const on={date:1,weather:1,music:1,timer:1,claude:1,group:1};
+const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+const box=(fill,extra='')=>`<rect x="14" y="14" width="100" height="100" rx="23" fill="${fill}"/>${extra}`;
+const edge='<rect x="14.5" y="14.5" width="99" height="99" rx="22.5" fill="none" stroke="#fff" stroke-opacity=".16"/>';
+const txt=(x,y,size,fill,s,w=600,a='middle')=>`<text x="${x}" y="${y}" font-size="${size}" font-weight="${w}" fill="${fill}" text-anchor="${a}" style="font-variant-numeric:tabular-nums">${s}</text>`;
+const arc=(r,part,color,width,track)=>{const c=2*Math.PI*r;return `<circle cx="64" cy="64" r="${r}" fill="none" stroke="${track}" stroke-width="${width}"/><circle cx="64" cy="64" r="${r}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="${c*part} ${c}" transform="rotate(-90 64 64)"/>`};
+const cloud=(x,y,k,f)=>`<path transform="translate(${x} ${y}) scale(${k})" d="M14 34a12 12 0 0 1 1-24 17 17 0 0 1 32-3 13.500 13.500 0 0 1 2 27z" fill="${f}"/>`;
+let uid=0;
+const grad=(a,b,dir='x2="0" y2="1"')=>{const id='g'+(++uid);return [`<linearGradient id="${id}" x1="0" y1="0" ${dir}><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`,`url(#${id})`]};
+const clip=inner=>{const id='c'+(++uid);return `<clipPath id="${id}"><rect x="14" y="14" width="100" height="100" rx="23"/></clipPath><g clip-path="url(#${id})">${inner}</g>`};
+const cover=()=>{const [d,f]=grad('#ffb27a','#7b2d6e','x2="1" y2="1"');return d+`<rect x="14" y="14" width="100" height="100" fill="${f}"/><circle cx="78" cy="50" r="21" fill="#ffe3b8"/><path d="M14 92q26-26 50-8t50-10v40H14z" fill="#3a1b4f"/><path d="M14 102q30-16 56-4t44-6v22H14z" fill="#22103a"/>`};
+const apps=[['#4aa8ff','#1b6ae0'],['#ffd34d','#f09a1a'],['#64d97b','#1f9d44'],['#ff8b7a','#d8382b']];
+const mini=(x,y,s,i)=>{const [d,f]=grad(...apps[i]);return d+`<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="${s*.24}" fill="${f}"/>`};
+const four=(p,s,g)=>[0,1,2,3].map(i=>mini(p+(i%2)*(s+g),p+(i>>1)*(s+g),s,i)).join('');
+const part=()=>left/total;
+const draw={
+ date:{
+  mac:()=>box('#fff',clip('<rect x="14" y="14" width="100" height="31" fill="#e5392f"/>')+txt(64,36,18,'#fff','Пятница',600)+txt(64,98,54,'#17181b','11',400)),
+  tint:()=>box('#f4f4f6',txt(64,42,19,'#b32318','ПТ',700)+txt(64,95,54,'#111','11',500)),
+  isle:()=>box('#000',edge+txt(64,42,18,'#ff6b5e','ПТ',600)+txt(64,95,54,'#fff','11',500))},
+ weather:{
+  mac:()=>{const [d,f]=grad('#2f7fd6','#9fd0f5');return d+box(f,`<circle cx="48" cy="42" r="17" fill="#ffd84d"/>`+cloud(46,36,1.02,'#fff')+txt(66,105,31,'#fff','−4°',600))},
+  tint:()=>{const [d,f]=grad('#1c5a96','#103a66');return d+box(f,cloud(34,24,1.1,'#fff')+txt(66,102,34,'#fff','−4°',600))},
+  isle:()=>box('#000',edge+`<circle cx="50" cy="42" r="12" fill="none" stroke="#ffc94d" stroke-width="4"/>`+`<g stroke="#8cc4ff" stroke-width="4">${cloud(46,36,.86,'#000')}</g>`+txt(66,102,32,'#fff','−4°',500))},
+ music:{
+  mac:()=>clip(cover()),
+  tint:()=>{const [d,f]=grad('#8a3a73','#4a2160');return d+box(f,`<svg x="32" y="22" width="64" height="64" viewBox="14 14 100 100">${clip(cover())}</svg><rect x="30" y="97" width="68" height="5" rx="2.500" fill="#fff" fill-opacity=".3"/><rect x="30" y="97" width="28" height="5" rx="2.500" fill="#fff"/>`)},
+  isle:()=>box('#000',edge+arc(40,.41,'#f2855f',5,'#2a2b31')+`<clipPath id="r${++uid}"><circle cx="64" cy="64" r="32"/></clipPath><g clip-path="url(#r${uid})"><svg x="32" y="32" width="64" height="64" viewBox="14 14 100 100">${cover()}</svg></g>`)},
+ timer:{
+  mac:()=>{const [d,f]=grad('#fdfdfd','#e2e3e7');const ticks=[...Array(12)].map((_,i)=>`<path d="M64 20v5" stroke="#a3a5ae" stroke-width="2.500" stroke-linecap="round" transform="rotate(${i*30} 64 64)"/>`).join('');return d+box(f,ticks+arc(33,part(),'#ff8f1f',8,'#d5d7dd')+txt(64,70,18,'#17181b',mmss(left),700))},
+  tint:()=>{const [d,f]=grad('#a14d00','#693200');return d+box(f,txt(64,73,32,'#fff',mmss(left),600)+`<rect x="28" y="94" width="72" height="5" rx="2.500" fill="#fff" fill-opacity=".25"/><rect x="28" y="94" width="${72*part()}" height="5" rx="2.500" fill="#fff"/>`)},
+  isle:()=>box('#000',edge+arc(39,part(),'#ff9f0a',6,'#2a2b31')+txt(64,71,21,'#fff',mmss(left),600))},
+ claude:{
+  mac:()=>{const [d,f]=grad('#3c3f4a','#1b1d24');return d+box(f,arc(37,.37,'#46c777',8,'rgba(255,255,255,.14)')+txt(64,73,25,'#fff','37%',600))},
+  tint:()=>{const [d,f]=grad('#1f7a45','#0d4526');return d+box(f,txt(64,70,34,'#fff','37%',600)+txt(64,94,15,'#fff','5 часов',500))},
+  isle:()=>box('#000',edge+arc(41,.37,'#46c777',6,'#1d2a22')+arc(31,.83,'#ff9f0a',6,'#2c2416')+txt(64,70,18,'#fff','37%',600))},
+ group:{
+  mac:()=>{const [d,f]=grad('#dfe3ea','#b9c0cb');return d+box(f,four(25,36,6))},
+  tint:()=>{const [d,f]=grad('#4a4a4f','#242427');return d+box(f,four(25,36,6))},
+  isle:()=>box('#000',edge+four(27,34,6))}
+};
+const names={date:'Дата',weather:'Погода',music:'Музыка',timer:'Таймер',claude:'Лимиты Claude',group:'Группа «Работа»'};
+const what={date:'Число и день недели. По щелчку: ближайшие события. Число уже показывает и «Календарь» от Apple.',weather:'Небо и градусы. По щелчку: часы и дни вперёд. Город вписываешь сам.',music:'Обложка трека. По щелчку: ход трека и кнопки.',timer:'Идущий отсчёт. По щелчку: выбор времени и секундомер. Уже есть, меняется вид.',claude:'Расход за пять часов. По щелчку: неделя и время сброса.',group:'До четырёх приложений на значке. По щелчку: весь список. Уже есть, меняется вид.'};
+const pops={
+ date:()=>'<b>Пятница, 11 декабря</b><div class="row"><span>Планёрка</span><small>10:30</small></div><div class="row"><span>Созвон по проекту</span><small>через 37 мин</small></div><div class="row"><span>Ужин</span><small>19:00</small></div>',
+ weather:()=>'<b>−4°, облачно</b><small>Ощущается как −8°</small><div class="row" style="margin-top:8px"><span>12:00</span><span>−3°</span></div><div class="row"><span>Завтра</span><span>−6…−1°</span></div><div class="row"><span>Воскресенье</span><span>−9…−4°</span></div>',
+ music:()=>'<b style="margin:0">Ночной маршрут</b><small>Demo Tape</small><div class="bar" style="margin-top:12px"><i style="width:41%;background:#fff"></i></div><div class="g" style="grid-template-columns:repeat(3,1fr)"><button type="button">Назад</button><button type="button">Пауза</button><button type="button">Дальше</button></div>',
+ timer:()=>`<b id="clock">${mmss(left)}</b><div class="g">${[1,5,10,15,25,30,45,60].map(m=>`<button type="button" data-m="${m}" aria-label="Запустить на ${m} мин">${m}</button>`).join('')}</div>`,
+ claude:()=>'<b>Лимиты Claude</b><small>5 часов: 37%, сброс в 14:20</small><div class="bar"><i style="width:37%;background:#46c777"></i></div><small>Неделя: 83%, сброс во вторник</small><div class="bar"><i style="width:83%"></i></div>',
+ group:()=>`<b>Работа</b><div class="g">${[0,1,2,3].map(i=>`<svg viewBox="0 0 48 48" role="img" aria-label="Приложение ${i+1}">${mini(4,4,40,i)}</svg>`).join('')}</div>`};
+const svg=k=>`<svg viewBox="0 0 128 128" aria-hidden="true">${draw[k][style]()}</svg>`;
+const filler=[['#5fb7ff','#1763d6'],['#5b5d66','#1e1f24'],['#b58cff','#6a35d8'],['#7ce08f','#1c9a45'],['#ff9c8e','#d23a2e'],['#f7f7f8','#c9ccd3']].map(([a,b])=>{const [d,f]=grad(a,b);return `<div class="t app idle"><svg viewBox="0 0 128 128" aria-hidden="true">${d}${box(f,'<circle cx="64" cy="64" r="22" fill="#fff" fill-opacity=".55"/>')}</svg></div>`});
+const row=()=>{$('dock').innerHTML=filler.join('')+Object.keys(on).filter(k=>on[k]).map(k=>`<button class="t" type="button" data-k="${k}" aria-label="${names[k]}">${svg(k)}<span>${names[k]}</span></button>`).join('')};
+const pop=()=>{const p=$('pop');if(!open||!on[open]){p.hidden=true;open=null;return}p.innerHTML=pops[open]();p.hidden=false;const t=$('dock').querySelector(`[data-k=${open}]`).getBoundingClientRect(),d=$('desk').getBoundingClientRect();p.style.left=Math.max(8,Math.min(d.width-272,t.left+t.width/2-d.left-132))+'px'};
+const kit=()=>{$('kit').innerHTML=Object.keys(on).map(k=>`<label>${svg(k)}<span><b><input type="checkbox" id="on-${k}" data-k="${k}" ${on[k]?'checked':''}> ${names[k]}</b><small>${what[k]}</small></span></label>`).join('')};
+const all=()=>{for(const b of $('seg').children)b.setAttribute('aria-pressed',b.dataset.s===style);$('about').textContent=about[style];row();kit();pop()};
+$('seg').addEventListener('click',e=>{const s=e.target.dataset.s;if(s){style=s;all()}});
+$('kit').addEventListener('change',e=>{on[e.target.dataset.k]=e.target.checked?1:0;row();pop()});
+$('dock').addEventListener('click',e=>{const t=e.target.closest('[data-k]');if(t){open=open===t.dataset.k?null:t.dataset.k;pop()}});
+$('pop').addEventListener('click',e=>{const m=+e.target.dataset.m;if(m){left=total=m*60;open=null;pop();tick(0)}});
+$('desk').addEventListener('click',e=>{if(e.target.id==='desk'){open=null;pop()}});
+$('dock').addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;for(const t of $('dock').children){const r=t.getBoundingClientRect(),d=Math.abs(e.clientX-r.left-r.width/2);t.style.setProperty('--k',(1+.45*Math.max(0,1-d/150)).toFixed(3))}});
+$('dock').addEventListener('pointerleave',()=>{for(const t of $('dock').children)t.style.removeProperty('--k')});
+const tick=step=>{left=left-step<0?total:left-step;for(const s of [...$('dock').querySelectorAll('[data-k=timer] svg'),...[$('on-timer').closest('label').querySelector('svg')]])s.innerHTML=draw.timer[style]();if($('clock'))$('clock').textContent=mmss(left)};
+const ro=new ResizeObserver(pop);ro.observe($('desk'));
+all();setInterval(()=>tick(1),1000);
+}
+</script>
+</body>
+</html>

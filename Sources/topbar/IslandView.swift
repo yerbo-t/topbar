@@ -22,6 +22,14 @@ extension SessionStatus {
     }
 }
 
+extension Session {
+    /// Статус словами; когда сессия ждёт ответа на вопрос Claude, а не разрешения, так и сказано.
+    var statusWord: String {
+        if status == .waitingPermission, queue.first?.toolName == PermissionPolicy.questionTool { return "ждёт ответа" }
+        return status.label
+    }
+}
+
 /// Точка статуса. Мигание «ждёт» рисует Core Animation в отдельном процессе системы: анимация на SwiftUI
 /// держала бы приложение на ~3% процессора всё время ожидания.
 struct StatusDot: View {
@@ -368,7 +376,7 @@ struct RowView: View {
             } else {
                 oneLine
             }
-            Text(statusWord)
+            Text(session.statusWord)
                 .font(.system(size: 11.5))
                 .foregroundStyle(session.status == .idle ? Look.muted : session.status.color)
                 .lineLimit(1).fixedSize()
@@ -412,12 +420,6 @@ struct RowView: View {
 
     private func branchText(_ branch: String) -> some View {
         Text(branch).font(.system(size: 12)).foregroundStyle(Look.muted).lineLimit(1)
-    }
-
-    /// Статус словами; когда сессия ждёт ответа на вопрос Claude, а не разрешения, так и сказано.
-    private var statusWord: String {
-        if session.status == .waitingPermission, session.queue.first?.toolName == PermissionPolicy.questionTool { return "ждёт ответа" }
-        return session.status.label
     }
 }
 

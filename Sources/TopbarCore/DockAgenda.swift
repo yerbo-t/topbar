@@ -1,7 +1,7 @@
 import Foundation
 
 /// Событие календаря в том объёме, который показывает Dock.
-public struct AgendaEvent: Equatable, Sendable, Identifiable {
+public struct AgendaEvent: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var title: String
     public var start: Date
@@ -49,6 +49,16 @@ public enum DockAgenda {
         if minutes <= 60 { return "через \(minutes) мин" }
         let clock = "в \(time(event.start, calendar: calendar, locale: locale))"
         return day.map { "\($0) \(clock)" } ?? clock
+    }
+
+    /// Для значка: крупное и мелкое — коротко, в плашку шириной в пару слов.
+    public static func badge(_ event: AgendaEvent, now: Date, calendar: Calendar, locale: Locale) -> (main: String, note: String) {
+        let day = dayWord(max(event.start, now), now: now, calendar: calendar, locale: locale)
+        if event.isAllDay { return (day ?? "сегодня", "весь день") }
+        if event.start <= now { return ("идёт", "до \(time(event.end, calendar: calendar, locale: locale))") }
+        let minutes = Int((event.start.timeIntervalSince(now) / 60).rounded(.up))
+        if minutes <= 60 { return ("\(minutes)", "мин") }
+        return (time(event.start, calendar: calendar, locale: locale), day ?? "сегодня")
     }
 
     /// По дням для окошка; начавшееся раньше стоит в сегодняшнем дне.

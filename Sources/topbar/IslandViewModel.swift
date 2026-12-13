@@ -7,13 +7,15 @@ import TopbarCore
 /// Связывает хаб сессий с видом: хранит состояние острова и принимает действия владельца.
 @MainActor
 final class IslandViewModel: ObservableObject {
-    private(set) var presenter = IslandPresenter()
+    private(set) var presenter = IslandPresenter() { didSet { onTileChange?() } }
+    /// Изменилось то, что показывают значки в Dock: сессии, их имена, музыка.
+    var onTileChange: (() -> Void)?
     /// Подписи сессий: крупно имя сессии (или проект), мелко проект и ветка.
-    @Published private(set) var labels: [String: SessionLabel] = [:]
+    @Published private(set) var labels: [String: SessionLabel] = [:] { didSet { onTileChange?() } }
     /// Что играет в системе (nil — ничего) и обложка; положение в треке считает вид сам.
-    @Published private(set) var nowPlaying: NowPlaying?
+    @Published private(set) var nowPlaying: NowPlaying? { didSet { onTileChange?() } }
     private var sourceCache: (pid: Int, app: NSRunningApplication?)?
-    @Published private(set) var artwork: NSImage?
+    @Published private(set) var artwork: NSImage? { didSet { onTileChange?() } }
     private var pausedSince: Date?
     private var pauseTimer: DispatchWorkItem?
     let player = NowPlayingService()
@@ -233,14 +235,6 @@ final class IslandViewModel: ObservableObject {
     }
 
     var mediaSourceName: String? { mediaSourceApp?.localizedName }
-
-    /// Для своего Dock: открыть источник музыки, не трогая остров.
-    func activateMediaSource() -> Bool {
-        guard let app = mediaSourceApp else { return false }
-        app.unhide()
-        app.activate()
-        return true
-    }
 
     /// Вывести вперёд приложение-источник музыки и свернуть остров.
     func openMediaSource() {

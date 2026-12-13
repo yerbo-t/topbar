@@ -34,17 +34,11 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
     /// Сообщение автору об использовании (nil или недоступно — в этой сборке не используется).
     var telemetry: Telemetry?
-    var dock: DockController? {
+    var dock: SystemDockController? {
         didSet {
             list.model.dock = dock
             window = dock.map { AppWindowController(menu: self, dock: $0) }
-            dock?.onToggle = { [weak self] in
-                self?.list.model.dockChanged()
-                self?.window?.model.changed()
-            }
-            dock?.onShowSettings = { [weak self] in self?.showWindow(.dockStyle) }
-            dock?.onShowSection = { [weak self] in self?.showWindow($0) }
-            list.model.onSwitchDock = { [weak self] own in self?.useOwnDock(own) }
+            dock?.onShowWindow = { [weak self] in self?.showWindow(.dock) }
             list.model.onShowWindow = { [weak self] in self?.showWindow(nil) }
         }
     }
@@ -214,9 +208,23 @@ final class MenuController: NSObject, NSMenuDelegate {
         hiding.state = hider.isEnabled ? .on : .off
         menu.addItem(hiding)
         if let dock {
-            let own = item("Свой Dock", #selector(toggleDock))
-            own.state = dock.isEnabled ? .on : .off
-            menu.addItem(own)
+            if dock.book.profiles.count > 1 {
+                let profiles = NSMenu()
+                for profile in dock.book.profiles {
+                    let choice = item(profile.name, #selector(selectDockProfile(_:)))
+                    choice.representedObject = profile.id
+                    choice.state = profile.id == dock.book.activeId ? .on : .off
+                    // Только подпись: сами сочетания ловит `ProfileHotKeys`, и при закрытом меню тоже.
+                    if dock.areShortcutsOn, let index = dock.book.profiles.firstIndex(where: { $0.id == profile.id }), index < SystemDockProfiles.shortcutLimit {
+                        choice.keyEquivalent = "\(index + 1)"
+                        choice.keyEquivalentModifierMask = [.control, .option]
+                    }
+                    profiles.addItem(choice)
+                }
+                let holder = NSMenuItem(title: "Профиль Dock", action: nil, keyEquivalent: "")
+                holder.submenu = profiles
+                menu.addItem(holder)
+            }
             menu.addItem(item("Настроить Dock…", #selector(openDockSettings)))
         }
         menu.addItem(.separator())
@@ -274,27 +282,8 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
     @objc func quit() { NSApp.terminate(nil) }
 
-    @objc func toggleDock() {
-        guard let dock else { return }
-        useOwnDock(!dock.isEnabled)
-    }
-
-    /// Первое включение объясняем окном; дальше переключатель срабатывает сразу.
-    func useOwnDock(_ own: Bool) {
-        guard let dock, own != dock.isEnabled else { return }
-        if own, !dock.hasBeenUsed {
-            list.hide()
-            let alert = NSAlert()
-            alert.messageText = "Включить свой Dock?"
-            alert.informativeText = "Системный Dock спрячется (если стоял внизу — уйдёт на левый край), вместо него topbar покажет свой — он выезжает, когда мышь у нижнего края. Выключение или выход из topbar вернут всё как было."
-            alert.addButton(withTitle: "Включить")
-            alert.addButton(withTitle: "Отмена")
-            return Dialog.show(alert) { if $0 == .alertFirstButtonReturn { dock.setEnabled(true) } }
-        }
-        dock.setEnabled(own)
-    }
-
-    @objc func openDockSettings() { dock?.showSettings() }
+    @objc func selectDockProfile(_ sender: NSMenuItem) { if let id = sender.representedObject as? String { dock?.select(id) } }
+    @objc func openDockSettings() { showWindow(.dock) }
 
     @objc func toggleLogin() {
         do {
