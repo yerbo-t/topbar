@@ -14,27 +14,20 @@ struct DockPage: View {
     @State private var groupId: String?
     /// Что сейчас перетаскивают: подсвечивается место, куда оно встанет.
     @State private var dropId: String?
+    /// Профиль, над которым держат перетаскиваемый профиль.
+    @State private var profileDropId: String?
 
     private enum Shelf: String, CaseIterable { case apps = "Программы", widgets = "Виджеты", groups = "Группы", commands = "Свои", folders = "Папки" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            profiles
-            row
-            shelves
-            Group {
-                switch shelf {
-                case .apps: apps
-                case .widgets: widgets
-                case .groups: groups
-                case .commands: DockCommandEditor(dock: dock, commands: dock.commands)
-                case .folders: folders
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                profileList.frame(width: 180)
+                detail
             }
-            .frame(maxHeight: .infinity, alignment: .top)
             footer
         }
-        .padding(.horizontal, 24).padding(.bottom, 16)
+        .padding(.horizontal, 20).padding(.bottom, 14)
         .onAppear { take(dock.focus) }
         .onChange(of: dock.focus) { _, focus in take(focus) }
         .onAppear {
@@ -57,44 +50,106 @@ struct DockPage: View {
         }
     }
 
-    // MARK: профили
-
-    private var profiles: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 6) {
-                    ForEach(dock.book.profiles) { profile in
-                        Button { dock.select(profile.id) } label: {
-                            HStack(spacing: 7) {
-                                Circle().fill(Color(tile: profile.color)).frame(width: 9, height: 9)
-                                Text(profile.name.isEmpty ? "Без названия" : profile.name)
-                            }
-                            .font(.system(size: 13, weight: .medium))
-                            .padding(.horizontal, 12).frame(height: 30)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(profile.id == dock.book.activeId ? 0.2 : 0.06)))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(profile.id == dock.book.activeId ? .isSelected : [])
-                        .help(dock.areShortcutsOn ? dock.book.shortcut(of: profile.id) ?? "" : "")
-                    }
-                    Button { dock.addProfile() } label: { Label("Новый профиль", systemImage: "plus").frame(height: 30) }
-                        .buttonStyle(.plain).padding(.horizontal, 8)
-                        .help("Копия текущего: дальше убираешь лишнее")
+    /// Справа — выбранный профиль: его настройки, ряд и то, что в ряд можно поставить.
+    private var detail: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            profileSettings
+            row
+            shelves.padding(.top, 14).padding(.bottom, 8)
+            Group {
+                switch shelf {
+                case .apps: apps
+                case .widgets: widgets
+                case .groups: groups
+                case .commands: DockCommandEditor(dock: dock, commands: dock.commands)
+                case .folders: folders
                 }
             }
-            .scrollIndicators(.never)
-            HStack(spacing: 14) {
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+
+    // MARK: профили
+
+    private var profileList: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SettingsBlock(padding: 4) {
+                ScrollView {
+                    VStack(spacing: 2) { ForEach(dock.book.profiles) { profileRow($0) } }
+                }
+            }
+            .frame(maxHeight: .infinity)
+            HStack(spacing: 0) {
+                Button { dock.addProfile() } label: { Image(systemName: "plus").frame(width: 26, height: 22).contentShape(Rectangle()) }
+                    .help("Новый профиль — копия текущего: дальше убираешь лишнее")
+                    .accessibilityLabel("Новый профиль")
+                Divider().frame(height: 14)
+                Button { confirmRemoval() } label: { Image(systemName: "minus").frame(width: 26, height: 22).contentShape(Rectangle()) }
+                    .disabled(dock.book.profiles.count < 2)
+                    .help("Удалить выбранный профиль")
+                    .accessibilityLabel("Удалить профиль")
+            }
+            .buttonStyle(.borderless)
+        }
+    }
+
+    /// Не `Button`: строку перетаскивают, а перенос с кнопки не начинается.
+    private func profileRow(_ profile: SystemDockProfile) -> some View {
+        let isActive = profile.id == dock.book.activeId
+        return HStack(spacing: 8) {
+            Circle().fill(isActive ? Color.white : Color(tile: profile.color)).frame(width: 9, height: 9)
+            Text(profile.name.isEmpty ? "Без названия" : profile.name).lineLimit(1)
+            Spacer(minLength: 4)
+            if dock.areShortcutsOn, dock.book.profiles.count > 1, let keys = dock.book.shortcut(of: profile.id) {
+                Text(keys).font(.system(size: 11)).foregroundStyle(isActive ? Color.white.opacity(0.75) : Color.secondary)
+            }
+        }
+        .foregroundStyle(isActive ? Color.white : Color.primary)
+        .padding(.horizontal, 8).frame(height: 28)
+        .background(RoundedRectangle(cornerRadius: 6).fill(isActive ? Color.accentColor : .clear))
+        .overlay(alignment: .top) { if profileDropId == profile.id { Capsule().fill(Color.accentColor).frame(height: 3).offset(y: -2) } }
+        .contentShape(Rectangle())
+        .onTapGesture { dock.select(profile.id) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { dock.select(profile.id) }
+        .accessibilityAction(named: "Выше") { stepProfile(profile, by: -1) }
+        .accessibilityAction(named: "Ниже") { stepProfile(profile, by: 1) }
+        .contextMenu {
+            Button("Выше") { stepProfile(profile, by: -1) }
+            Button("Ниже") { stepProfile(profile, by: 1) }
+        }
+        .draggable(Self.profileDragPrefix + profile.id)
+        .dropDestination(for: String.self) { ids, _ in
+            guard let id = ids.first, id.hasPrefix(Self.profileDragPrefix) else { return false }
+            dock.moveProfile(String(id.dropFirst(Self.profileDragPrefix.count)), onto: profile.id)
+            return true
+        } isTargeted: { profileDropId = $0 ? profile.id : (profileDropId == profile.id ? nil : profileDropId) }
+    }
+
+    /// Профиль переносят той же строкой, что и значок ряда: приставка не даёт одному упасть на место другого.
+    private static let profileDragPrefix = "profile:"
+
+    private func stepProfile(_ profile: SystemDockProfile, by offset: Int) {
+        let profiles = dock.book.profiles
+        guard let index = profiles.firstIndex(where: { $0.id == profile.id }), profiles.indices.contains(index + offset) else { return }
+        dock.moveProfile(profile.id, onto: profiles[index + offset].id)
+    }
+
+    private var profileSettings: some View {
+        SettingsBlock {
+            SettingsRow(title: "Название", isFirst: true) {
                 TextField("Название профиля", text: Binding(get: { dock.book.active.name }, set: { dock.renameProfile(dock.book.activeId, to: $0) }))
-                    .textFieldStyle(.roundedBorder).frame(width: 190)
+                    .textFieldStyle(.roundedBorder).frame(width: 170).labelsHidden()
+            }
+            SettingsRow(title: "Размер значков") {
                 Slider(value: Binding(get: { min(max(dock.book.active.size ?? 64, SystemDockProfiles.sizes.lowerBound), SystemDockProfiles.sizes.upperBound) },
                                       set: { size in dock.edit { $0.active.size = size.rounded() } }), in: SystemDockProfiles.sizes) { Text("Размер значков") }
-                    .frame(width: 230)
-                Spacer()
-                if dock.book.profiles.count > 1 {
-                    Toggle("⌃⌥1…9", isOn: $dock.areShortcutsOn).fixedSize()
-                        .help("Профиль с клавиатуры: ⌃⌥1 — первый, ⌃⌥2 — второй и дальше по порядку")
-                    Button("Удалить профиль", role: .destructive) { confirmRemoval() }
+                    .frame(width: 170).labelsHidden()
+            }
+            if dock.book.profiles.count > 1 {
+                SettingsRow(title: "Профиль с клавиатуры", note: "⌃⌥1 — первый профиль в списке, ⌃⌥2 — второй и дальше по порядку") {
+                    Toggle("Профиль с клавиатуры", isOn: $dock.areShortcutsOn).toggleStyle(.switch).labelsHidden()
                 }
             }
         }
@@ -103,21 +158,21 @@ struct DockPage: View {
     // MARK: ряд
 
     private var row: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 46, maximum: 46), spacing: 6)], alignment: .leading, spacing: 6) {
-                ForEach(dock.book.active.entries) { entry in cell(entry) }
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsCaption("Ряд")
+            SettingsBlock(padding: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 40, maximum: 40), spacing: 6)], alignment: .leading, spacing: 6) {
+                    ForEach(dock.book.active.entries) { entry in cell(entry) }
+                }
+                .frame(maxWidth: .infinity, minHeight: 40, alignment: .topLeading)
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, minHeight: 66, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.06)))
-            Text("Перетащи значок, чтобы переставить, щёлкни — чтобы убрать. Dock обновится, когда закончишь.")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+            SettingsFootnote("Перетащи значок, чтобы переставить, щёлкни — чтобы убрать. Dock обновится, когда закончишь.")
         }
     }
 
     private func cell(_ entry: DockEntry) -> some View {
         // Не `Button`: перенос с кнопки не начинается.
-        EntryIcon(entry: entry).frame(width: 46, height: 46)
+        EntryIcon(entry: entry).frame(width: 40, height: 40)
         .overlay(alignment: .leading) { if dropId == entry.id { Capsule().fill(Color.accentColor).frame(width: 3).offset(x: -4) } }
         .contentShape(Rectangle())
         .onTapGesture { dock.edit { $0.removeEntry(entry.id) } }
@@ -134,7 +189,7 @@ struct DockPage: View {
             Button("Правее") { step(entry, by: 1) }
             Button("Убрать из профиля") { dock.edit { $0.removeEntry(entry.id) } }
         }
-        .draggable(entry.id) { EntryIcon(entry: entry).frame(width: 46, height: 46) }
+        .draggable(entry.id) { EntryIcon(entry: entry).frame(width: 40, height: 40) }
         .dropDestination(for: String.self) { ids, _ in
             guard let id = ids.first, dock.book.contains(id) else { return false }
             dock.edit { $0.move(id, onto: entry.id) }
@@ -155,8 +210,13 @@ struct DockPage: View {
         HStack(spacing: 2) {
             ForEach(Shelf.allCases, id: \.self) { item in
                 Button { shelf = item } label: {
-                    Text(item.rawValue).font(.system(size: 13, weight: .medium)).frame(maxWidth: .infinity, minHeight: 28)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(shelf == item ? 0.2 : 0)))
+                    Text(item.rawValue).frame(maxWidth: .infinity).frame(height: 22)
+                        .background {
+                            if shelf == item {
+                                RoundedRectangle(cornerRadius: 5).fill(Color(nsColor: .controlBackgroundColor))
+                                    .shadow(color: .black.opacity(0.15), radius: 1, y: 0.5)
+                            }
+                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -164,49 +224,55 @@ struct DockPage: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.07)))
     }
 
     private var apps: some View {
         VStack(spacing: 8) {
             search
-            appGrid(isOn: { dock.book.contains(DockEntry.app($0).id) }) { app, on in toggle(.app(app), on) }
+            appList(isOn: { dock.book.contains(DockEntry.app($0).id) }) { app, on in toggle(.app(app), on) }
         }
     }
 
     private var search: some View { TextField("Поиск программ…", text: $query).textFieldStyle(.roundedBorder) }
 
-    private func appGrid(isOn: @escaping (DockApp) -> Bool, set: @escaping (DockApp, Bool) -> Void) -> some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 196), spacing: 6)], spacing: 6) {
-                ForEach(InstalledApps.matching(query, in: installed), id: \.bundleId) { app in
-                    choice(app.name, isOn: isOn(app), set: { set(app, $0) }) {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(width: 26, height: 26)
+    private func appList(isOn: @escaping (DockApp) -> Bool, set: @escaping (DockApp, Bool) -> Void) -> some View {
+        let found = InstalledApps.matching(query, in: installed)
+        return ScrollView {
+            SettingsBlock {
+                LazyVStack(spacing: 0) {
+                    ForEach(found, id: \.bundleId) { app in
+                        choice(app.name, isOn: isOn(app), isFirst: app.bundleId == found.first?.bundleId, set: { set(app, $0) }) {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(width: 24, height: 24)
+                        }
                     }
                 }
             }
         }
     }
 
-    /// Плитка-переключатель: отмеченное стоит в ряду.
-    private func choice(_ title: String, note: String? = nil, isOn: Bool, set: @escaping (Bool) -> Void, @ViewBuilder icon: () -> some View) -> some View {
-        Button { set(!isOn) } label: {
-            HStack(spacing: 9) {
-                icon()
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 13)).lineLimit(1)
-                    if let note { Text(note).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading) }
+    /// Строка-переключатель: отмеченное стоит в ряду.
+    private func choice(_ title: String, note: String? = nil, isOn: Bool, isFirst: Bool, set: @escaping (Bool) -> Void, @ViewBuilder icon: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            if !isFirst { Divider().padding(.leading, 46) }
+            Button { set(!isOn) } label: {
+                HStack(spacing: 10) {
+                    icon()
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).lineLimit(1)
+                        if let note { Text(note).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading) }
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.system(size: 16))
+                        .foregroundStyle(isOn ? Color.accentColor : Color.secondary.opacity(0.6))
                 }
-                Spacer(minLength: 4)
-                Image(systemName: isOn ? "checkmark.circle.fill" : "plus.circle").foregroundStyle(isOn ? Color.accentColor : .secondary)
+                .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: note == nil ? 38 : 50, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: note == nil ? 38 : 56, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(isOn ? 0.1 : 0.035)))
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     private func toggle(_ entry: DockEntry, _ on: Bool) { dock.edit { on ? $0.insert(entry) : $0.removeEntry(entry.id) } }
@@ -236,15 +302,16 @@ struct DockPage: View {
     }
 
     private var widgetGrid: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 6)], spacing: 6) {
+        SettingsBlock {
             ForEach(DockWidget.single, id: \.tileId) { widget in
-                choice(widget.name, note: widget.note, isOn: dock.book.contains(DockEntry.widget(widget).id), set: { toggle(.widget(widget), $0) }) {
-                    WidgetBadge(widget: widget).frame(width: 34, height: 34)
+                choice(widget.name, note: widget.note, isOn: dock.book.contains(DockEntry.widget(widget).id), isFirst: widget == DockWidget.single.first,
+                       set: { toggle(.widget(widget), $0) }) {
+                    WidgetBadge(widget: widget).frame(width: 28, height: 28)
                 }
             }
-            choice("Промежуток", note: "Пустое место между значками. Можно несколько", isOn: false,
+            choice("Промежуток", note: "Пустое место между значками. Можно несколько", isOn: false, isFirst: false,
                    set: { _ in dock.edit { $0.insert(.spacer(number: .random(in: 1...UInt32.max))) } }) {
-                Image(systemName: "arrow.left.and.right").frame(width: 34, height: 34)
+                Image(systemName: "arrow.left.and.right").frame(width: 28, height: 28)
             }
         }
     }
@@ -256,11 +323,7 @@ struct DockPage: View {
             HStack(spacing: 8) {
                 if let selected {
                     Picker("Группа", selection: Binding(get: { selected.id }, set: { groupId = $0 })) { ForEach(all, id: \.id) { Text($0.name).tag($0.id) } }
-                        .frame(maxWidth: 230)
-                    TextField("Название группы", text: Binding(get: { selected.name }, set: { name in if name != selected.name { dock.edit { $0.update(DockGroup(id: selected.id, name: name, apps: selected.apps)) } } }))
-                        .textFieldStyle(.roundedBorder).frame(width: 170)
-                    let isInRow = dock.book.contains(DockEntry.widget(.group(selected)).id)
-                    Button(isInRow ? "Убрать из профиля" : "Поставить в профиль") { toggle(.widget(.group(selected)), !isInRow) }
+                        .labelsHidden().frame(maxWidth: 200)
                 }
                 Spacer()
                 Button("Новая группа") {
@@ -270,8 +333,16 @@ struct DockPage: View {
                 }
             }
             if let selected {
+                // Во вторую строку: в правой части страницы ряд из четырёх управлений не помещается.
+                HStack(spacing: 8) {
+                    TextField("Название группы", text: Binding(get: { selected.name }, set: { name in if name != selected.name { dock.edit { $0.update(DockGroup(id: selected.id, name: name, apps: selected.apps)) } } }))
+                        .textFieldStyle(.roundedBorder).frame(width: 200)
+                    Spacer()
+                    let isInRow = dock.book.contains(DockEntry.widget(.group(selected)).id)
+                    Button(isInRow ? "Убрать из профиля" : "Поставить в профиль") { toggle(.widget(.group(selected)), !isInRow) }
+                }
                 search
-                appGrid(isOn: { app in selected.apps.contains { $0.bundleId == app.bundleId } }) { app, on in
+                appList(isOn: { app in selected.apps.contains { $0.bundleId == app.bundleId } }) { app, on in
                     let apps = selected.apps.filter { $0.bundleId != app.bundleId } + (on ? [app] : [])
                     dock.edit { $0.update(DockGroup(id: selected.id, name: selected.name, apps: apps)) }
                 }
@@ -287,10 +358,11 @@ struct DockPage: View {
         let usual = ["Downloads", "Documents", "Desktop"].map { home.appendingPathComponent($0).path }
         let inRow = dock.book.active.entries.compactMap { if case .folder(let path) = $0.kind { path } else { nil } }
         return VStack(alignment: .leading, spacing: 8) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 6)], spacing: 6) {
-                ForEach(inRow + usual.filter { !inRow.contains($0) }, id: \.self) { path in
-                    choice(FileManager.default.displayName(atPath: path), isOn: inRow.contains(path), set: { toggle(.folder(path), $0) }) {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().frame(width: 26, height: 26)
+            let paths = inRow + usual.filter { !inRow.contains($0) }
+            SettingsBlock {
+                ForEach(paths, id: \.self) { path in
+                    choice(FileManager.default.displayName(atPath: path), isOn: inRow.contains(path), isFirst: path == paths.first, set: { toggle(.folder(path), $0) }) {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().frame(width: 24, height: 24)
                     }
                 }
             }
@@ -364,11 +436,14 @@ private struct EntryIcon: View {
 /// Виджет в окне программы: упрощённый рисунок, живой — только в Dock.
 private struct WidgetBadge: View {
     let widget: DockWidget
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         GeometryReader { area in
             let side = min(area.size.width, area.size.height)
-            RoundedRectangle(cornerRadius: side * 0.24, style: .continuous).fill(Color(tile: "#2c2d33"))
+            // Как живые значки вида «А»: тёмная плашка в тёмной теме, белая в светлой.
+            RoundedRectangle(cornerRadius: side * 0.24, style: .continuous).fill(scheme == .dark ? Color(tile: "#2c2d33") : .white)
+                .overlay { if scheme != .dark { RoundedRectangle(cornerRadius: side * 0.24, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5) } }
                 .overlay { Image(systemName: look.symbol).resizable().scaledToFit().frame(width: side * 0.54, height: side * 0.54).foregroundStyle(look.color) }
         }
         .aspectRatio(1, contentMode: .fit)
