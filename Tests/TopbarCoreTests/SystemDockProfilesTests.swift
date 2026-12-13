@@ -34,6 +34,26 @@ final class SystemDockProfilesTests: XCTestCase {
         XCTAssertEqual(book.shortcut(of: "2"), "⌃⌥2")
     }
 
+    func testMovedProfileTakesTheShortcutOfItsNewPlace() {
+        var book = book
+        book.add(id: "2", name: "Отдых", size: nil)
+        book.add(id: "3", name: "Созвоны", size: nil)
+        book.moveProfile("3", onto: "main")
+        XCTAssertEqual(book.profiles.map(\.id), ["3", "main", "2"])
+        XCTAssertEqual(book.shortcut(of: "3"), "⌃⌥1")
+        XCTAssertEqual(book.activeId, "3")
+        book.moveProfile("3", onto: "2")
+        XCTAssertEqual(book.profiles.map(\.id), ["main", "2", "3"])
+    }
+
+    func testMovingAnUnknownProfileChangesNothing() {
+        var book = book
+        book.add(id: "2", name: "Отдых", size: nil)
+        book.moveProfile("нет", onto: "main")
+        book.moveProfile("2", onto: "нет")
+        XCTAssertEqual(book.profiles.map(\.id), ["main", "2"])
+    }
+
     func testEditsTouchOnlyActiveProfileAndKeepOriginal() {
         var book = book
         book.add(id: "2", name: "Отдых", size: nil)
