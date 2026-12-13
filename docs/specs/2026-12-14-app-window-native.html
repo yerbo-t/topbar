@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Окно topbar в духе «Системных настроек»</title>
+<style>
+/* Окно 940×660, как сейчас. Цвета и размеры — по «Системным настройкам» macOS; тема — светлая или тёмная, как у системы. */
+:root{color-scheme:light dark;
+--page:light-dark(#e9e9ec,#0f1012);--ink:light-dark(#1d1d1f,#f2f2f4);--soft:light-dark(#6e6e73,#9c9ca3);--faint:light-dark(#a1a1a6,#6c6c72);
+--win:light-dark(#f5f5f7,#1e1e21);--side:light-dark(rgba(232,232,236,.92),rgba(44,44,48,.92));--group:light-dark(#fff,#2a2a2e);
+--hair:light-dark(rgba(0,0,0,.09),rgba(255,255,255,.08));--ctl:light-dark(#fff,#3a3a3f);--ctlb:light-dark(rgba(0,0,0,.14),rgba(255,255,255,.1));
+--sel:light-dark(rgba(0,0,0,.08),rgba(255,255,255,.12));--accent:#0a84ff;--frame:light-dark(rgba(0,0,0,.22),rgba(255,255,255,.14));
+--dockbar:light-dark(rgba(255,255,255,.55),rgba(60,60,66,.55))}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:13px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:28px 24px 64px}
+h1{font-size:26px;margin:0 0 6px}
+.lead{color:var(--soft);font-size:15px;max-width:72ch;margin:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 6px;align-items:center}
+.bar button{font:inherit;font-size:14px;color:inherit;background:var(--ctl);border:1px solid var(--ctlb);border-radius:8px;min-height:34px;padding:0 14px;cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.bar .gap{width:18px}
+.about{color:var(--soft);font-size:14px;margin:6px 0 16px;max-width:80ch;min-height:2.6em}
+
+/* окно */
+.win{width:940px;height:660px;margin:0 auto;border-radius:16px;overflow:hidden;background:var(--win);box-shadow:0 0 0 .5px var(--frame),0 24px 60px rgba(0,0,0,.28);display:flex;position:relative}
+.side{width:220px;flex:none;margin:8px 0 8px 8px;border-radius:12px;background:var(--side);padding:40px 10px 10px;position:relative;box-shadow:0 0 0 .5px var(--hair)}
+.lights{position:absolute;left:14px;top:14px;display:flex;gap:8px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.search{height:28px;border-radius:7px;background:var(--hair);display:flex;align-items:center;gap:6px;padding:0 8px;color:var(--faint);margin-bottom:10px}
+.sh{font-size:11px;font-weight:600;color:var(--faint);padding:10px 8px 4px}
+.item{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:7px;cursor:default}
+.item[data-on]{background:var(--sel)}
+.ic{width:20px;height:20px;border-radius:5px;display:grid;place-items:center;color:#fff;font-size:11px;flex:none}
+.content{flex:1;display:flex;flex-direction:column;min-width:0}
+.tb{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 20px}
+.tb b{font-size:15px}
+.tb .nav{color:var(--faint);font-size:15px;letter-spacing:6px}
+.scroll{flex:1;overflow:auto;padding:4px 20px 20px}
+
+/* блоки «Системных настроек» */
+.grp{background:var(--group);border-radius:10px;box-shadow:0 0 0 .5px var(--hair);margin-bottom:6px}
+.row{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 12px;border-top:.5px solid var(--hair)}
+.row:first-child{border-top:0}
+.row .l{flex:1}
+.row .sub{display:block;color:var(--soft);font-size:11px;margin-top:1px}
+.foot{color:var(--soft);font-size:11px;padding:2px 12px 16px;max-width:72ch}
+.cap{font-size:13px;font-weight:600;padding:12px 2px 6px}
+.pop{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 6px 0 9px;border-radius:6px;background:var(--ctl);box-shadow:0 0 0 .5px var(--ctlb),0 1px 1px rgba(0,0,0,.06)}
+.pop::after{content:"";width:16px;height:16px;border-radius:4px;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 6.5l3-3 3 3M5 9.5l3 3 3-3' fill='none' stroke='white' stroke-width='1.4'/%3E%3C/svg%3E") center/16px}
+.btn{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:6px;background:var(--ctl);box-shadow:0 0 0 .5px var(--ctlb),0 1px 1px rgba(0,0,0,.06);white-space:nowrap}
+.btn.red{color:#ff453a}
+.field{height:24px;width:190px;border-radius:6px;background:var(--ctl);box-shadow:0 0 0 .5px var(--ctlb);padding:0 8px;display:flex;align-items:center}
+.sw{width:32px;height:18px;border-radius:9px;background:var(--hair);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:1px;left:1px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.sw.on{background:#34c759}.sw.on::after{left:15px}
+.slider{width:180px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--accent) 55%,var(--hair) 55%);position:relative}
+.slider::after{content:"";position:absolute;left:calc(55% - 9px);top:-7px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.2),0 1px 3px rgba(0,0,0,.25)}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.segs{display:flex;background:var(--hair);border-radius:7px;padding:2px;gap:2px;width:max-content}
+.segs span{padding:3px 14px;border-radius:5px}
+.segs span[data-on]{background:var(--ctl);box-shadow:0 0 0 .5px var(--ctlb),0 1px 2px rgba(0,0,0,.08)}
+
+/* значки */
+.dockrow{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px}
+.app{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px;flex:none;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.app.sm{width:26px;height:26px;border-radius:7px;font-size:11px}
+.wd{background:light-dark(#fff,#2c2d33);color:#ff3b30;box-shadow:inset 0 0 0 .5px var(--ctlb)}
+.gapc{width:22px;border:1px dashed var(--faint);border-radius:8px;height:40px}
+.list .row{min-height:44px}
+.chk{width:18px;height:18px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1.2px var(--faint)}
+.chk.on{background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5 9.2l2.6 2.6L13 6.4' fill='none' stroke='white' stroke-width='1.8'/%3E%3C/svg%3E") center/18px;box-shadow:none}
+
+/* вариант Б: список профилей */
+.split{display:flex;gap:12px;height:100%}
+.plist{width:180px;flex:none;display:flex;flex-direction:column}
+.plist .grp{flex:1;padding:4px}
+.prow{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:6px}
+.prow[data-on]{background:var(--accent);color:#fff}
+.prow kbd{margin-left:auto;font:11px -apple-system;color:inherit;opacity:.6}
+.pm{display:flex;gap:0;margin-top:6px}
+.pm span{width:26px;height:22px;display:grid;place-items:center;background:var(--ctl);box-shadow:0 0 0 .5px var(--ctlb);font-size:15px}
+.pm span:first-child{border-radius:5px 0 0 5px}.pm span:last-child{border-radius:0 5px 5px 0}
+.pdetail{flex:1;min-width:0;overflow:auto}
+
+/* вариант В: ряд внизу как Dock */
+.dockfoot{flex:none;margin:0 20px 14px;border-radius:18px;background:var(--dockbar);backdrop-filter:blur(20px);box-shadow:0 0 0 .5px var(--ctlb),0 6px 20px rgba(0,0,0,.12);padding:8px 10px;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap}
+.dockfoot .app{width:38px;height:38px}
+.notes{margin:22px auto 0;width:940px;color:var(--soft);font-size:14px}
+.notes b{color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<h1>Окно topbar в духе «Системных настроек»</h1>
+<p class="lead">Направление 1: родное окно macOS, только аккуратнее. Тема — как у системы. Ниже три варианта страницы Dock (самой сложной) и одна обычная страница, чтобы было видно окно целиком. Значки программ здесь нарисованы буквами — в окне будут настоящие.</p>
+
+<div class="bar" id="views">
+  <button data-v="a" aria-pressed="true">А. Профиль сверху</button>
+  <button data-v="b">Б. Профили списком</button>
+  <button data-v="c">В. Ряд внизу, как Dock</button>
+  <button data-v="island">Страница «Остров»</button>
+  <span class="gap"></span>
+  <button data-t="light">Светлая</button>
+  <button data-t="dark">Тёмная</button>
+</div>
+<p class="about" id="about"></p>
+
+<div class="win">
+  <aside class="side">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="search">⌕ Поиск</div>
+    <div class="sh">Экран</div>
+    <div class="item" data-s="dock"><span class="ic" style="background:#0a84ff">▭</span>Dock</div>
+    <div class="item" data-s="menu"><span class="ic" style="background:#30b0c7">≡</span>Значки сверху</div>
+    <div class="item" data-s="island"><span class="ic" style="background:#ff9f0a">◒</span>Остров (вырез)</div>
+    <div class="sh">Программа</div>
+    <div class="item"><span class="ic" style="background:#34c759">›_</span>Claude Code</div>
+    <div class="item"><span class="ic" style="background:#8e8e93">⚙</span>Основные</div>
+  </aside>
+  <section class="content" id="content"></section>
+</div>
+
+<div class="notes">
+<p><b>Общее для всех вариантов.</b> Боковая панель — родная, полупрозрачная, с поиском по разделам; заголовок страницы — в верхней полосе окна. Настройки — белыми (в тёмной теме серыми) блоками со строками «подпись слева, переключатель справа», пояснение — мелко под блоком. Свои цвета остаются только у значков разделов и точек профилей.</p>
+<p><b>Что не меняется.</b> Перетаскивание и щелчок «убрать» в ряду, вкладки полки (кнопками), «Вернуть Dock как было…», окно не появляется в ⌘Tab и Dock.</p>
+</div>
+</main>
+
+<template id="t-a">
+  <div class="tb"><span class="nav">‹ ›</span><b>Dock</b></div>
+  <div class="scroll">
+    <div class="grp">
+      <div class="row"><span class="l">Профиль</span><span class="pop"><span class="dot" style="background:#0a84ff"></span>Работа</span><span class="btn">Новый профиль</span></div>
+      <div class="row"><span class="l">Название</span><span class="field">Работа</span></div>
+      <div class="row"><span class="l">Размер значков</span><span class="slider"></span></div>
+      <div class="row"><span class="l">Профиль с клавиатуры<span class="sub">⌃⌥1 — первый профиль, ⌃⌥2 — второй и дальше по порядку</span></span><span class="sw on"></span></div>
+      <div class="row"><span class="l"></span><span class="btn red">Удалить профиль…</span></div>
+    </div>
+    <div class="cap">Ряд профиля</div>
+    <div class="grp"><div class="dockrow">__ROW__</div></div>
+    <div class="foot">Перетащите значок, чтобы переставить, щёлкните — чтобы убрать. Dock обновится, когда закончите.</div>
+    <div class="cap" style="display:flex;align-items:center;gap:12px">Добавить в ряд <span class="segs" style="font-weight:400"><span data-on>Программы</span><span>Виджеты</span><span>Группы</span><span>Свои</span><span>Папки</span></span></div>
+    <div class="grp list">__LIST__</div>
+    <div class="foot" style="display:flex;gap:12px;align-items:flex-start;padding-top:10px"><span style="flex:1">Запущенная программа видна в Dock, даже если её нет в профиле. В полноэкранном режиме меняйте профиль правой кнопкой по значку «Профиль».</span><span class="btn" style="font-size:13px;color:var(--ink)">Вернуть Dock как было…</span></div>
+  </div>
+</template>
+
+<template id="t-b">
+  <div class="tb"><span class="nav">‹ ›</span><b>Dock</b></div>
+  <div class="scroll"><div class="split">
+    <div class="plist">
+      <div class="grp">
+        <div class="prow" data-on><span class="dot" style="background:#fff"></span>Работа<kbd>⌃⌥1</kbd></div>
+        <div class="prow"><span class="dot" style="background:#ff9f0a"></span>Дом<kbd>⌃⌥2</kbd></div>
+        <div class="prow"><span class="dot" style="background:#bf5af2"></span>Созвоны<kbd>⌃⌥3</kbd></div>
+      </div>
+      <div class="pm"><span>+</span><span>−</span></div>
+    </div>
+    <div class="pdetail">
+      <div class="grp">
+        <div class="row"><span class="l">Название</span><span class="field" style="width:160px">Работа</span></div>
+        <div class="row"><span class="l">Размер значков</span><span class="slider" style="width:150px"></span></div>
+        <div class="row"><span class="l">Профиль с клавиатуры</span><span class="sw on"></span></div>
+      </div>
+      <div class="cap">Ряд</div>
+      <div class="grp"><div class="dockrow">__ROW__</div></div>
+      <div class="foot">Перетащите, чтобы переставить, щёлкните — чтобы убрать.</div>
+      <div class="cap"><span class="segs" style="font-weight:400"><span data-on>Программы</span><span>Виджеты</span><span>Группы</span><span>Свои</span><span>Папки</span></span></div>
+      <div class="grp list">__LIST__</div>
+    </div>
+  </div></div>
+</template>
+
+<template id="t-c">
+  <div class="tb"><span class="nav">‹ ›</span><b>Dock</b><span style="flex:1"></span><span class="pop"><span class="dot" style="background:#0a84ff"></span>Работа</span><span class="btn">+</span></div>
+  <div class="scroll">
+    <div class="segs" style="margin-bottom:10px"><span data-on>Программы</span><span>Виджеты</span><span>Группы</span><span>Свои</span><span>Папки</span></div>
+    <div class="grp list">__LIST__</div>
+    <div class="cap">Профиль</div>
+    <div class="grp">
+      <div class="row"><span class="l">Название</span><span class="field">Работа</span></div>
+      <div class="row"><span class="l">Размер значков</span><span class="slider"></span></div>
+      <div class="row"><span class="l">Профиль с клавиатуры</span><span class="sw on"></span></div>
+    </div>
+  </div>
+  <div class="dockfoot">__ROW__</div>
+</template>
+
+<template id="t-island">
+  <div class="tb"><span class="nav">‹ ›</span><b>Остров (вырез)</b></div>
+  <div class="scroll">
+    <div class="grp">
+      <div class="row"><span class="ic" style="background:#ff2d55">♪</span><span class="l">Плеер: что играет и кнопки</span><span class="sw on"></span></div>
+      <div class="row"><span class="ic" style="background:#ff9f0a">🔔</span><span class="l">Звук, когда сессия Claude закончила</span><span class="sw"></span></div>
+      <div class="row"><span class="ic" style="background:#30b0c7">⌖</span><span class="l">Закреплённые значки на острове</span><span class="sw on"></span></div>
+    </div>
+    <div class="foot">Остров показывает сессии Claude Code в вырезе экрана. Какие значки закреплены, выбирается булавкой в разделе «Значки сверху».</div>
+  </div>
+</template>
+
+<script>
+const apps=[["Finder","#1e90ff"],["Safari","#0a84ff"],["Ghostty","#2b2b2b"],["Claude","#d97757"],["Code","#1677c6"],["Telegram","#2aa3e0"],["Музыка","#fc3c44"],["DBeaver","#7a5a3a"]];
+const row=apps.map(([n,c])=>`<span class="app" style="background:${c}" title="${n}">${n[0]}</span>`).join("")
+  +`<span class="gapc"></span><span class="app wd" title="Событие">14</span><span class="app wd" style="color:#30b0c7" title="Погода">☁</span><span class="app wd" style="color:#0a84ff" title="Профиль">▤</span>`;
+const list=[["App Store","#0a84ff",0],["Claude","#d97757",1],["DBeaver","#7a5a3a",1],["Dia","#5e5ce6",0],["Discord","#5865f2",0],["Ghostty","#2b2b2b",1]]
+  .map(([n,c,on])=>`<div class="row"><span class="app sm" style="background:${c}">${n[0]}</span><span class="l">${n}</span><span class="chk${on?" on":""}"></span></div>`).join("");
+const listWithSearch=`<div class="row"><span style="color:var(--faint)">⌕</span><span class="l" style="color:var(--faint)">Поиск программ</span></div>`+list;
+const about={
+ a:"Всё одной страницей сверху вниз: блок профиля (выбор во всплывающем меню, название, размер, клавиши), ряд, ниже «Добавить в ряд» списком строк с галочкой. Ближе всего к «Системным настройкам»; профили не видны все сразу — их выбирают в меню.",
+ b:"Профили — списком слева внутри страницы, с «+» и «−» внизу, как «Пользователи» или «Сеть» в «Системных настройках». Все профили и их клавиши видны сразу; справа — настройки выбранного. Узко: полка программ получает меньше места.",
+ c:"Ряд стоит внизу окна полупрозрачной полосой, как настоящий Dock, и всегда на виду; выбор профиля — в верхней полосе окна. Нагляднее всего видно, что получится, но это уже меньше похоже на «Системные настройки».",
+ island:"Обычная страница настроек в новом виде: значок у каждой строки, переключатели справа, пояснение под блоком. Так же станут выглядеть «Значки сверху», «Claude Code» и «Основные»."};
+const content=document.getElementById("content");
+function show(v){
+  content.innerHTML=document.getElementById("t-"+v).innerHTML.replace("__ROW__",row).replace("__LIST__",listWithSearch);
+  document.getElementById("about").textContent=about[v];
+  document.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));
+  document.querySelectorAll(".item[data-s]").forEach(i=>i.toggleAttribute("data-on",i.dataset.s===(v==="island"?"island":"dock")));
+}
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>show(b.dataset.v));
+document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.t;document.querySelectorAll("[data-t]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+function fromHash(){const [v0,t0]=location.hash.slice(1).split(",");if(t0)document.querySelector(`[data-t=${t0}]`).click();show(about[v0]?v0:"a")}
+addEventListener("hashchange",fromHash);fromHash();
+</script>
+</body>
+</html>
