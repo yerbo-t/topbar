@@ -9,24 +9,26 @@ struct MenuBarPage: View {
     @ObservedObject var icons: MenuBarListModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Toggle("Прятать значки по клику на знак topbar",
-                       isOn: Binding(get: { Settings.hidesMenuBarIcons }, set: { _ in window.perform { window.menu.toggleHiding() } }))
-                    .toggleStyle(.switch)
-                Spacer()
-                if let title = icons.hidingTitle {
-                    Button { window.perform { icons.toggleHiding() } } label: { Label(title, systemImage: icons.hidingSymbol) }
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsBlock {
+                SettingsRow(title: "Прятать значки по клику на знак topbar", isFirst: true) {
+                    if let title = icons.hidingTitle {
+                        Button { window.perform { icons.toggleHiding() } } label: { Label(title, systemImage: icons.hidingSymbol) }
+                    }
+                    Toggle("Прятать значки по клику на знак topbar",
+                           isOn: Binding(get: { Settings.hidesMenuBarIcons }, set: { _ in window.perform { window.menu.toggleHiding() } }))
+                        .toggleStyle(.switch).labelsHidden()
                 }
             }
-            Text("Прячется всё левее знака topbar. Значок, который должен остаться на виду, перетащите с зажатой ⌘ правее знака. Булавка ставит значок вверху списка и плиткой на острове, глаз убирает из списка, щелчок по строке нажимает сам значок.")
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            SettingsFootnote("Прячется всё левее знака topbar. Значок, который должен остаться на виду, перетащите с зажатой ⌘ правее знака. Булавка ставит значок вверху списка и плиткой на острове, глаз убирает из списка, щелчок по строке нажимает сам значок.")
             if !icons.trusted {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Чтобы увидеть значки других приложений, дайте topbar доступ «Универсальный доступ».")
-                    HStack {
-                        Button("Дать доступ") { icons.requestAccess() }
-                        Button("Открыть настройки") { icons.openAccessSettings() }
+                SettingsBlock(padding: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Чтобы увидеть значки других приложений, дайте topbar доступ «Универсальный доступ».")
+                        HStack {
+                            Button("Дать доступ") { icons.requestAccess() }
+                            Button("Открыть настройки") { icons.openAccessSettings() }
+                        }
                     }
                 }
                 Spacer()
@@ -35,16 +37,18 @@ struct MenuBarPage: View {
             } else {
                 ScrollView {
                     let sections = icons.sections
-                    LazyVStack(spacing: 0) {
-                        ForEach(sections.pinned + sections.recent + sections.hidden) { MenuBarRow(model: icons, entry: $0) }
+                    SettingsBlock(padding: 4) {
+                        LazyVStack(spacing: 0) {
+                            ForEach(sections.pinned + sections.recent + sections.hidden) { MenuBarRow(model: icons, entry: $0) }
+                        }
                     }
                 }
             }
             if let message = icons.message {
-                Text(message).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                Text(message).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
             }
         }
-        .padding(.horizontal, 24).padding(.bottom, 16)
+        .padding(.horizontal, 20).padding(.bottom, 16)
     }
 }
 
@@ -85,11 +89,14 @@ struct ClaudePage: View {
                     Button("Удалить хуки…") { window.perform { window.menu.removeHooks() } }
                 }
             }
-            Section("Лимиты Claude") {
+            Section {
                 Toggle("Показывать на раскрытом острове расход за 5 часов и за неделю",
                        isOn: Binding(get: { window.menu.isUsageOn }, set: { on in window.perform { window.menu.setUsage(on) } }))
+            } header: {
+                Text("Лимиты Claude")
+            } footer: {
                 Text("Цифры Claude Code отдаёт своей строке статуса: topbar берёт копию, ваша строка статуса остаётся как была. Появляются после первого ответа в сессии в терминале; только у подписки.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .foregroundStyle(.secondary)
             }
             Section("Переход к вкладке терминала") {
                 ForEach(TerminalScripting.drivers.sorted { $0.value.name < $1.value.name }, id: \.key) { id, driver in

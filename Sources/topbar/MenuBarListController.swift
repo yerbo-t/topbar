@@ -22,7 +22,8 @@ final class MenuBarListController {
         // может оставить лишь на части столов, и новый показ его на текущий не возвращает. 2026-11-12 у владельца окно
         // осталось на двух полноэкранных столах (отчего — не найдено), и правый клик показывал список там, а не на экране.
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        let host = NSHostingView(rootView: MenuBarListView(model: model))
+        // Панель чёрная при любой теме: строки, общие с окном программы, рисуются по тёмной.
+        let host = NSHostingView(rootView: MenuBarListView(model: model).environment(\.colorScheme, .dark))
         host.sizingOptions = []
         panel.contentView = host
         model.onClose = { [weak self] in self?.hide() }

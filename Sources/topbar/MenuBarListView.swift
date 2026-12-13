@@ -213,18 +213,18 @@ struct MenuBarRow: View {
                 if let symbol = Self.systemSymbol(for: entry) {
                     Image(systemName: symbol).font(.system(size: 15, weight: .medium))
                         .frame(width: 24, height: 24)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.18)))
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.12)))
                 } else if let icon = model.icons[entry.bundleId] {
                     Image(nsImage: icon).resizable().interpolation(.high)
                 } else {
-                    RoundedRectangle(cornerRadius: 5).fill(Color(white: 0.2))
+                    RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.14))
                 }
             }
             .frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
                 if let subtitle = entry.subtitle {
-                    Text(subtitle).font(.system(size: 11)).foregroundStyle(Color(white: 0.62)).lineLimit(1)
+                    Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             Spacer(minLength: 6)
@@ -234,26 +234,26 @@ struct MenuBarRow: View {
             }
             if model.isPinned(entry), hovering {
                 Button { model.moveToTop(entry) } label: { Image(systemName: "arrow.up.to.line") }
-                    .buttonStyle(.plain).foregroundStyle(Color(white: 0.7)).help("Поставить первым среди закреплённых в этом списке")
+                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Поставить первым среди закреплённых в этом списке")
             }
             Button { model.toggleHidden(entry) } label: {
                 Image(systemName: hidden ? "eye.slash" : "eye").frame(width: 20)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color(white: hidden ? 0.85 : (hovering ? 0.8 : 0.5)))
+            .foregroundStyle(hidden ? Color.primary : (hovering ? Color.secondary : Color.secondary.opacity(0.6)))
             .help(hidden ? "Вернуть значок в список" : "Убрать значок из этого списка (в строке меню он останется)")
             .accessibilityLabel(hidden ? "Вернуть значок \(entry.title)" : "Скрыть значок \(entry.title)")
             Button { model.togglePin(entry) } label: {
                 Image(systemName: model.isPinned(entry) ? "pin.fill" : "pin").frame(width: 20)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(model.isPinned(entry) ? Color.white : Color(white: hovering ? 0.8 : 0.5))
+            .foregroundStyle(model.isPinned(entry) ? Color.primary : (hovering ? Color.secondary : Color.secondary.opacity(0.6)))
             .help(model.isPinned(entry) ? "Открепить: значок уйдёт и с острова" : "Закрепить: значок встанет вверху списка и плиткой на острове")
             .accessibilityLabel(model.isPinned(entry) ? "Открепить значок \(entry.title)" : "Закрепить значок \(entry.title) вверху списка и на острове")
         }
         .padding(.horizontal, 12)
         .frame(height: MenuBarListView.rowHeight)
-        .background(RoundedRectangle(cornerRadius: 10).fill(hovering ? Color(white: 0.14) : .clear))
+        .background(RoundedRectangle(cornerRadius: 10).fill(hovering ? Color.primary.opacity(0.08) : .clear))
         .opacity(hidden ? 0.55 : (dimmed ? 0.8 : 1))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
