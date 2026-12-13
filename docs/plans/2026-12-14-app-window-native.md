@@ -1,6 +1,6 @@
 # Окно topbar в духе «Системных настроек» — план
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Цель:** окно программы выглядит как родные «Системные настройки», следует теме macOS, страница Dock — вариант «Б» (профили списком, перетаскиваются).
 
@@ -28,7 +28,7 @@
 
 **Файлы:** `Sources/TopbarCore/SystemDockProfiles.swift`, `Tests/TopbarCoreTests/SystemDockProfilesTests.swift`
 
-- [ ] **Шаг 1: тест**
+- [x] **Шаг 1: тест**
 
 В `SystemDockProfilesTests` после `testShortcutDigitPicksProfileByOrder`:
 
@@ -54,11 +54,11 @@
     }
 ```
 
-- [ ] **Шаг 2: убедиться, что не собирается**
+- [x] **Шаг 2: убедиться, что не собирается**
 
 `swift test --filter SystemDockProfilesTests` → ошибка «value of type 'SystemDockProfiles' has no member 'moveProfile'».
 
-- [ ] **Шаг 3: функция**
+- [x] **Шаг 3: функция**
 
 В `SystemDockProfiles` после `rename`:
 
@@ -70,14 +70,14 @@
     }
 ```
 
-- [ ] **Шаг 4:** `swift test --filter SystemDockProfilesTests` → все зелёные.
-- [ ] **Шаг 5: коммит** `git add Sources/TopbarCore/SystemDockProfiles.swift Tests/TopbarCoreTests/SystemDockProfilesTests.swift && git commit -m "feat(dock): profiles can be reordered; the shortcut follows the place"`
+- [x] **Шаг 4:** `swift test --filter SystemDockProfilesTests` → все зелёные.
+- [x] **Шаг 5: коммит** `git add Sources/TopbarCore/SystemDockProfiles.swift Tests/TopbarCoreTests/SystemDockProfilesTests.swift && git commit -m "feat(dock): profiles can be reordered; the shortcut follows the place"`
 
 ### Задача 2: перестановка из окна
 
 **Файлы:** `Sources/topbar/SystemDockController.swift`
 
-- [ ] **Шаг 1:** после `renameProfile` добавить (порядок на ряд не влияет — Dock не перезапускается; сочетания перерегистрирует `didSet` у `book`):
+- [x] **Шаг 1:** после `renameProfile` добавить (порядок на ряд не влияет — Dock не перезапускается; сочетания перерегистрирует `didSet` у `book`):
 
 ```swift
     /// Порядок профилей на ряд не влияет: Dock не перезапускаем.
@@ -91,14 +91,14 @@
     }
 ```
 
-- [ ] **Шаг 2:** `swift build` → «Build complete».
-- [ ] **Шаг 3: коммит** `git add Sources/topbar/SystemDockController.swift && git commit -m "feat(dock): reorder profiles from the window without restarting the Dock"`
+- [x] **Шаг 2:** `swift build` → «Build complete».
+- [x] **Шаг 3: коммит** `git add Sources/topbar/SystemDockController.swift && git commit -m "feat(dock): reorder profiles from the window without restarting the Dock"`
 
 ### Задача 3: блок «Системных настроек»
 
 **Файлы:** создать `Sources/topbar/SettingsBlock.swift`
 
-- [ ] **Шаг 1:** файл:
+- [x] **Шаг 1:** файл:
 
 ```swift
 import AppKit
@@ -164,15 +164,15 @@ struct SidebarMaterial: NSViewRepresentable {
 }
 ```
 
-- [ ] **Шаг 2:** `swift build`.
-- [ ] **Шаг 3: коммит** `git add Sources/topbar/SettingsBlock.swift && git commit -m "feat(window): settings block, row and footnote in system colours"`
+- [x] **Шаг 2:** `swift build`.
+- [x] **Шаг 3: коммит** `git add Sources/topbar/SettingsBlock.swift && git commit -m "feat(window): settings block, row and footnote in system colours"`
 
 ### Задача 4: оболочка окна
 
 **Файлы:** `Sources/topbar/AppWindow.swift`
 
-- [ ] **Шаг 1:** в `show` удалить `win.appearance = NSAppearance(named: .darkAqua)`.
-- [ ] **Шаг 2:** `AppWindowView.body` — без `.preferredColorScheme(.dark)`, заголовок на уровне «светофора», фон окна системный:
+- [x] **Шаг 1:** в `show` удалить `win.appearance = NSAppearance(named: .darkAqua)`.
+- [x] **Шаг 2:** `AppWindowView.body` — без `.preferredColorScheme(.dark)`, заголовок на уровне «светофора», фон окна системный:
 
 ```swift
     var body: some View {
@@ -191,7 +191,7 @@ struct SidebarMaterial: NSViewRepresentable {
     }
 ```
 
-- [ ] **Шаг 3:** `sidebar` — вставка с материалом, без надписи «topbar» (её место у «светофора»), выбранная строка — `Color.primary.opacity(0.1)`, значок раздела по-прежнему белый на цветной плашке:
+- [x] **Шаг 3:** `sidebar` — вставка с материалом, без надписи «topbar» (её место у «светофора»), выбранная строка — `Color.primary.opacity(0.1)`, значок раздела по-прежнему белый на цветной плашке:
 
 ```swift
     private var sidebar: some View {
@@ -216,13 +216,13 @@ struct SidebarMaterial: NSViewRepresentable {
 
 и в `row` заменить `Color.white.opacity(0.12)` на `Color.primary.opacity(0.1)`; `heading` — `.foregroundStyle(.tertiary)` вместо `.secondary`. `sidebarWidth` оставить 220 (вместе с отступом 8 — ширина под вставку).
 
-- [ ] **Шаг 4:** `swift build`; коммит `git add Sources/topbar/AppWindow.swift && git commit -m "feat(window): follows the system theme; native sidebar inset, page title in the title bar"`
+- [x] **Шаг 4:** `swift build`; коммит `git add Sources/topbar/AppWindow.swift && git commit -m "feat(window): follows the system theme; native sidebar inset, page title in the title bar"`
 
 ### Задача 5: страница Dock — профили списком
 
 **Файлы:** `Sources/topbar/AppWindowDockPage.swift`
 
-- [ ] **Шаг 1:** `body` — два столбца: слева `profileList` (180), справа прокручиваемый `detail`; низ — `footer` во всю ширину:
+- [x] **Шаг 1:** `body` — два столбца: слева `profileList` (180), справа прокручиваемый `detail`; низ — `footer` во всю ширину:
 
 ```swift
     var body: some View {
@@ -256,7 +256,7 @@ struct SidebarMaterial: NSViewRepresentable {
     }
 ```
 
-- [ ] **Шаг 2:** `profileList` вместо полосы «таблеток». Строка — не `Button` (её перетаскивают): щелчок выбирает, перенос ставит на место другой:
+- [x] **Шаг 2:** `profileList` вместо полосы «таблеток». Строка — не `Button` (её перетаскивают): щелчок выбирает, перенос ставит на место другой:
 
 ```swift
     @State private var profileDropId: String?
@@ -325,7 +325,7 @@ struct SidebarMaterial: NSViewRepresentable {
 
 Перенос значка ряда принимает только id из ряда (`dock.book.contains(id)`): строка «profile:…» туда не пройдёт, и наоборот — проверено префиксом.
 
-- [ ] **Шаг 3:** `profileSettings` вместо `HStack` под «таблетками»:
+- [x] **Шаг 3:** `profileSettings` вместо `HStack` под «таблетками»:
 
 ```swift
     private var profileSettings: some View {
@@ -348,9 +348,9 @@ struct SidebarMaterial: NSViewRepresentable {
     }
 ```
 
-- [ ] **Шаг 4:** `row` — сетка ряда в `SettingsBlock(padding: 10)` с заголовком «Ряд» (полужирный, `.padding(.top, 14).padding(.bottom, 6)`), подпись — `SettingsFootnote("Перетащи значок, чтобы переставить, щёлкни — чтобы убрать. Dock обновится, когда закончишь.")`. `cell`, `step`, перенос — без изменений. `LazyVGrid` ряда остаётся (это окно, не окошко значка).
+- [x] **Шаг 4:** `row` — сетка ряда в `SettingsBlock(padding: 10)` с заголовком «Ряд» (полужирный, `.padding(.top, 14).padding(.bottom, 6)`), подпись — `SettingsFootnote("Перетащи значок, чтобы переставить, щёлкни — чтобы убрать. Dock обновится, когда закончишь.")`. `cell`, `step`, перенос — без изменений. `LazyVGrid` ряда остаётся (это окно, не окошко значка).
 
-- [ ] **Шаг 5:** `shelves` — вид системного сегментного переключателя, по-прежнему кнопками:
+- [x] **Шаг 5:** `shelves` — вид системного сегментного переключателя, по-прежнему кнопками:
 
 ```swift
     private var shelves: some View {
@@ -375,7 +375,7 @@ struct SidebarMaterial: NSViewRepresentable {
     }
 ```
 
-- [ ] **Шаг 6:** `choice` — строка блока вместо плитки; сетки `appGrid`, `widgetGrid`, папки — один столбец в `SettingsBlock`:
+- [x] **Шаг 6:** `choice` — строка блока вместо плитки; сетки `appGrid`, `widgetGrid`, папки — один столбец в `SettingsBlock`:
 
 ```swift
     private func choice(_ title: String, note: String? = nil, isOn: Bool, isFirst: Bool, set: @escaping (Bool) -> Void, @ViewBuilder icon: () -> some View) -> some View {
@@ -404,46 +404,46 @@ struct SidebarMaterial: NSViewRepresentable {
 
 `appGrid` → `ScrollView { SettingsBlock { LazyVStack(spacing: 0) { ForEach(Array(matching.enumerated()), id: \.element.bundleId) { index, app in choice(..., isFirst: index == 0, ...) } } } }` — поиск остаётся полем над блоком (`TextField` `.roundedBorder`). Значки программ 24 × 24, виджета — `WidgetBadge` 30 × 30. `widgetGrid` — то же со строкой «Промежуток» последней. Папки — то же, «Другая папка…» под блоком.
 
-- [ ] **Шаг 7:** `groups` — в две строки, чтобы влезло в ~490 пт: первая — `Picker` групп (`.labelsHidden()`, ширина 200) и «Новая группа» справа; вторая — поле названия (ширина 200) и «Поставить/Убрать из профиля». Список программ группы — тем же `appGrid`.
+- [x] **Шаг 7:** `groups` — в две строки, чтобы влезло в ~490 пт: первая — `Picker` групп (`.labelsHidden()`, ширина 200) и «Новая группа» справа; вторая — поле названия (ширина 200) и «Поставить/Убрать из профиля». Список программ группы — тем же `appGrid`.
 
-- [ ] **Шаг 8:** `WidgetBadge` — плашка по теме: `@Environment(\.colorScheme) private var scheme` и `.fill(scheme == .dark ? Color(tile: "#2c2d33") : .white)` с обводкой `Color(nsColor: .separatorColor)` 0.5 в светлой; `EntryIcon` `.other` — без изменений.
+- [x] **Шаг 8:** `WidgetBadge` — плашка по теме: `@Environment(\.colorScheme) private var scheme` и `.fill(scheme == .dark ? Color(tile: "#2c2d33") : .white)` с обводкой `Color(nsColor: .separatorColor)` 0.5 в светлой; `EntryIcon` `.other` — без изменений.
 
-- [ ] **Шаг 9:** `footer` — текст и «Вернуть Dock как было…» без изменений по смыслу; цвета `.secondary`, `.red`, `.orange` уже системные. «Удалить профиль» из прежней строки уходит в «−» (задача 5, шаг 2).
+- [x] **Шаг 9:** `footer` — текст и «Вернуть Dock как было…» без изменений по смыслу; цвета `.secondary`, `.red`, `.orange` уже системные. «Удалить профиль» из прежней строки уходит в «−» (задача 5, шаг 2).
 
-- [ ] **Шаг 10:** `swift build`; коммит `git add Sources/topbar/AppWindowDockPage.swift && git commit -m "feat(window): Dock page — profiles as a draggable list, settings blocks, shelf as rows"`
+- [x] **Шаг 10:** `swift build`; коммит `git add Sources/topbar/AppWindowDockPage.swift && git commit -m "feat(window): Dock page — profiles as a draggable list, settings blocks, shelf as rows"`
 
 ### Задача 6: полка — свои виджеты, календарь, город
 
 **Файлы:** `Sources/topbar/DockCommandEditor.swift`, `CalendarAccessRow.swift`, `WeatherCityPicker.swift`
 
-- [ ] **Шаг 1:** `CalendarAccessRow` и `WeatherCityPicker`: внешний `.padding(12).background(... Color.white.opacity(0.04))` → `SettingsBlock(padding: 12) { ... }`; поле города — ширина 220.
-- [ ] **Шаг 2:** `DockCommandEditor`:
+- [x] **Шаг 1:** `CalendarAccessRow` и `WeatherCityPicker`: внешний `.padding(12).background(... Color.white.opacity(0.04))` → `SettingsBlock(padding: 12) { ... }`; поле города — ширина 220.
+- [x] **Шаг 2:** `DockCommandEditor`:
   - подложка поля команды `Color.white.opacity(0.06)` → `Color(nsColor: .textBackgroundColor)` с обводкой `Color(nsColor: .separatorColor)` 0.5;
   - кольцо выбранного цвета `.white` → `Color.primary`;
   - выбранный срок: `Color.white.opacity(seconds == command.interval ? 0.2 : 0.06)` → `Color.primary.opacity(seconds == command.interval ? 0.16 : 0.06)`;
   - ответ: `Color.white.opacity(0.05)` → `SettingsBlock(padding: 10)`;
   - кнопки — в две строки: первая «Сохранить и проверить», «Поставить/Убрать из профиля», справа «Удалить…»/подтверждение; вторая — «раз в …»;
   - поле названия — `frame(maxWidth: 200)`.
-- [ ] **Шаг 3:** `swift build`; коммит `git add Sources/topbar/DockCommandEditor.swift Sources/topbar/CalendarAccessRow.swift Sources/topbar/WeatherCityPicker.swift && git commit -m "feat(window): custom widget editor, calendar and city in settings blocks, fit the narrow column"`
+- [x] **Шаг 3:** `swift build`; коммит `git add Sources/topbar/DockCommandEditor.swift Sources/topbar/CalendarAccessRow.swift Sources/topbar/WeatherCityPicker.swift && git commit -m "feat(window): custom widget editor, calendar and city in settings blocks, fit the narrow column"`
 
 ### Задача 7: остальные страницы и общие строки
 
 **Файлы:** `Sources/topbar/AppWindowPages.swift`, `MenuBarListView.swift`, `MenuBarListController.swift`
 
-- [ ] **Шаг 1:** `MenuBarPage`: переключатель и кнопка — `SettingsBlock { SettingsRow(title: "Прятать значки по клику на знак topbar", isFirst: true) { Toggle(...).toggleStyle(.switch).labelsHidden() } }`, длинное пояснение — `SettingsFootnote`; блок доступа — `SettingsBlock(padding: 12)`; список значков — `ScrollView { SettingsBlock(padding: 4) { LazyVStack ... } }`. Отступы страницы `.padding(.horizontal, 20)`.
-- [ ] **Шаг 2:** `IslandPage`, `ClaudePage`, `GeneralPage` — остаются `Form(.grouped)`. В `ClaudePage` пояснение о лимитах переносится из строки в `footer:` секции: `Section { Toggle(...) } header: { Text("Лимиты Claude") } footer: { Text("Цифры Claude Code …").foregroundStyle(.secondary) }`.
-- [ ] **Шаг 3:** `MenuBarRow` — системные цвета вместо серых:
+- [x] **Шаг 1:** `MenuBarPage`: переключатель и кнопка — `SettingsBlock { SettingsRow(title: "Прятать значки по клику на знак topbar", isFirst: true) { Toggle(...).toggleStyle(.switch).labelsHidden() } }`, длинное пояснение — `SettingsFootnote`; блок доступа — `SettingsBlock(padding: 12)`; список значков — `ScrollView { SettingsBlock(padding: 4) { LazyVStack ... } }`. Отступы страницы `.padding(.horizontal, 20)`.
+- [x] **Шаг 2:** `IslandPage`, `ClaudePage`, `GeneralPage` — остаются `Form(.grouped)`. В `ClaudePage` пояснение о лимитах переносится из строки в `footer:` секции: `Section { Toggle(...) } header: { Text("Лимиты Claude") } footer: { Text("Цифры Claude Code …").foregroundStyle(.secondary) }`.
+- [x] **Шаг 3:** `MenuBarRow` — системные цвета вместо серых:
   - `Color(white: 0.18)` → `Color.primary.opacity(0.12)`, `Color(white: 0.2)` → `Color.primary.opacity(0.14)`;
   - подпись `Color(white: 0.62)` → `.secondary`;
   - глаз: `Color(white: hidden ? 0.85 : (hovering ? 0.8 : 0.5))` → `hidden ? Color.primary : (hovering ? Color.secondary : Color.secondary.opacity(0.6))`; стрелка «наверх» `Color(white: 0.7)` → `.secondary`;
   - булавка: `Color.white` → `Color.primary`, `Color(white: hovering ? 0.8 : 0.5)` → `hovering ? Color.secondary : Color.secondary.opacity(0.6)`;
   - наведение `Color(white: 0.14)` → `Color.primary.opacity(0.08)`.
-- [ ] **Шаг 4:** панель значков остаётся тёмной: в `MenuBarListController` `NSHostingView(rootView: MenuBarListView(model: model).environment(\.colorScheme, .dark))`.
-- [ ] **Шаг 5:** `swift build`; коммит `git add Sources/topbar/AppWindowPages.swift Sources/topbar/MenuBarListView.swift Sources/topbar/MenuBarListController.swift && git commit -m "feat(window): other pages in settings blocks; icon rows in system colours, the icons panel stays dark"`
+- [x] **Шаг 4:** панель значков остаётся тёмной: в `MenuBarListController` `NSHostingView(rootView: MenuBarListView(model: model).environment(\.colorScheme, .dark))`.
+- [x] **Шаг 5:** `swift build`; коммит `git add Sources/topbar/AppWindowPages.swift Sources/topbar/MenuBarListView.swift Sources/topbar/MenuBarListController.swift && git commit -m "feat(window): other pages in settings blocks; icon rows in system colours, the icons panel stays dark"`
 
 ### Задача 8: проверка
 
-- [ ] **Шаг 1:** `swift test` → все зелёные (390).
+- [x] **Шаг 1:** `swift test` → все зелёные (390).
 - [ ] **Шаг 2:** пробная копия (`dev.topbar.docktrial`, `CFFIXED_USER_HOME`, свой сокет, `--debug-dock-preview`, `--debug-open-window <раздел> --debug-quiet`) — снимки всех пяти разделов и всех вкладок полки, в светлой и в тёмной теме (`defaults write -g AppleInterfaceStyle` у пробной копии через `CFFIXED_USER_HOME`, а не у владельца). Только в паузу владельца на обычном столе.
 - [ ] **Шаг 3:** сверить снимки с макетом «Б»: ничего не обрезано в правой части (~490 пт): кнопки своего виджета, строка групп, поле города.
 - [ ] **Шаг 4:** настоящей мышью на пробной копии: перенос значка в ряду, перенос профиля в списке (номер ⌃⌥ поменялся), щелчок «убрать».
