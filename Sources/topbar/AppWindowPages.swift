@@ -65,10 +65,10 @@ struct IslandPage: View {
                 toggle("Закреплённые значки на острове", Settings.showsPinnedRow) { icons.setShowsPinnedRow(!Settings.showsPinnedRow) }
             } footer: {
                 Text("Остров показывает сессии Claude Code в вырезе экрана. Какие значки закреплены, выбирается булавкой в разделе «Значки сверху».")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).scrollContentBackground(.hidden)
     }
 
     private func toggle(_ title: String, _ value: Bool, _ action: @escaping () -> Void) -> some View {
@@ -96,7 +96,7 @@ struct ClaudePage: View {
                 Text("Лимиты Claude")
             } footer: {
                 Text("Цифры Claude Code отдаёт своей строке статуса: topbar берёт копию, ваша строка статуса остаётся как была. Появляются после первого ответа в сессии в терминале; только у подписки.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
             Section("Переход к вкладке терминала") {
                 ForEach(TerminalScripting.drivers.sorted { $0.value.name < $1.value.name }, id: \.key) { id, driver in
@@ -107,7 +107,7 @@ struct ClaudePage: View {
                 Button("Настройка и подсказки…") { window.menu.showSetupGuide() }
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).scrollContentBackground(.hidden)
     }
 }
 
@@ -142,6 +142,6 @@ struct GeneralPage: View {
             }
             Section { Button("Выйти из topbar") { window.menu.quit() } }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).scrollContentBackground(.hidden)
     }
 }

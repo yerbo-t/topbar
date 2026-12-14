@@ -84,7 +84,11 @@ final class AppWindowController: NSObject, NSWindowDelegate {
             win.isMovableByWindowBackground = true
             win.isReleasedWhenClosed = false
             win.identifier = Dialog.hostId
-            win.contentView = NSHostingView(rootView: AppWindowView(model: model))
+            // Содержимое заходит под полосу заголовка, а окно выше contentRect на эту полосу: вид растягивается на всё окно
+            // и размер окна не меняет, иначе снизу оставалась пустая полоса.
+            let host = NSHostingView(rootView: AppWindowView(model: model))
+            host.sizingOptions = []
+            win.contentView = host
             win.delegate = self
             win.center()
             window = win
@@ -152,7 +156,7 @@ struct AppWindowView: View {
                 page.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(width: Self.width, height: Self.height)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
         .ignoresSafeArea()
     }
