@@ -1,0 +1,96 @@
+# Служба server/: проверки, образ, выкладка в Kubernetes.
+# Само приложение topbar здесь не собирается: ему нужен macOS.
+
+stages:
+  - check
+  - build
+  - deploy
+
+variables:
+  IMAGE: $CI_REGISTRY_IMAGE
+  HELM_CHART_PATH: server/helm/topbar
+  KANIKO_CACHE_TTL: "168h"
+  K8S_RUNNER_TAG: k8s
+  # Значения лежат в CI-переменных проекта (Settings → CI/CD → Variables)
+  # и попадают в Secret через --set-file, чтобы helm не разбирал кавычки.
+  SECRET_KEYS: "ADMIN_PASSWORD"
+
+.k8s:
+  tags:
+    - $K8S_RUNNER_TAG
+
+check:
+  extends: .k8s
+  stage: check
+  image: node:24-alpine
+  script:
+    - cd server
+    - npm ci
+    - npm test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+
+build-image:
+  extends: .k8s
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:debug
+    entrypoint: [""]
+  script:
+    - mkdir -p /kaniko/.docker
+    - |
+      echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(printf '%s:%s' "${CI_REGISTRY_USER}" "${CI_REGISTRY_PASSWORD}" | base64 | tr -d '\n')\"}}}" > /kaniko/.docker/config.json
+    - |
+      /kaniko/executor \
+        --context "${CI_PROJECT_DIR}/server" \
+        --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile" \
+        --destination "${IMAGE}:${CI_COMMIT_SHORT_SHA}" \
+        --destination "${IMAGE}:${CI_COMMIT_REF_SLUG}" \
+        --cache=true \
+        --cache-repo "${IMAGE}/cache" \
+        --cache-ttl="${KANIKO_CACHE_TTL}" \
+        --snapshot-mode=redo \
+        --use-new-run
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    # Образ ветки — для проверки на копии, вручную.
+    - if: $CI_COMMIT_BRANCH
+      when: manual
+      allow_failure: true
+
+deploy:prod:
+  extends: .k8s
+  stage: deploy
+  image:
+    name: alpine/helm:3.16.2
+    entrypoint: [""]
+  # Раннер работает в том же кластере и ходит in-cluster ServiceAccount'ом
+  # (gitlab-runner:default). Права в namespace даёт RoleBinding gitlab-deployer.
+  script:
+    - mkdir -p /tmp/sec
+    - |
+      # --set-file передаёт значение байт в байт: ни кавычки, ни запятые
+      # внутри секретов не ломают разбор --set.
+      SET_ARGS=""
+      for k in $SECRET_KEYS; do
+        eval "printf '%s' \"\${$k}\"" > "/tmp/sec/$k"
+        SET_ARGS="$SET_ARGS --set-file secrets.$k=/tmp/sec/$k"
+      done
+      helm upgrade --install "topbar" "$HELM_CHART_PATH" \
+        --namespace "topbar" \
+        -f "$HELM_CHART_PATH/values.yaml" \
+        --set image.repository="$IMAGE" \
+        --set image.tag="$CI_COMMIT_SHORT_SHA" \
+        --set imageCredentials.create=true \
+        --set imageCredentials.registry="$CI_REGISTRY" \
+        --set imageCredentials.username="$CI_DEPLOY_USER" \
+        --set imageCredentials.password="$CI_DEPLOY_PASSWORD" \
+        $SET_ARGS \
+        --wait --timeout 10m
+  environment:
+    name: production
+    url: https://topbar.finea.kz
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: manual
