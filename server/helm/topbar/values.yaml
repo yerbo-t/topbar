@@ -1,0 +1,50 @@
+# ============================================================
+#  values.yaml — topbar (topbar.finea.kz)
+#  Данные — SQLite на томе /data.
+# ============================================================
+
+image:
+  repository: registry-git.finea.kz/finea/topbar
+  tag: latest
+  pullPolicy: IfNotPresent
+
+imageCredentials:
+  create: false
+  registry: registry-git.finea.kz
+  username: ""
+  password: ""
+
+service:
+  port: 3000
+
+ingress:
+  className: traefik
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  host: topbar.finea.kz
+  tls:
+    secretName: topbar-tls
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+storage:
+  className: local-path
+  size: 1Gi
+
+config:
+  ADMIN_USER: "yer6o"
+  # Перед службой Cloudflare: адрес посетителя берём из его заголовка.
+  CLIENT_IP_HEADER: "cf-connecting-ip"
+  DATA_DIR: "/data"
+  GITHUB_REPO: "yerbo-t/topbar"
+  NODE_ENV: "production"
+  PORT: "3000"
+  TRUSTED_PROXY_HOPS: "1"
+
+secrets: {}
