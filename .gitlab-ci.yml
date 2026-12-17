@@ -88,9 +88,10 @@ deploy:prod:
         --set imageCredentials.password="$CI_DEPLOY_PASSWORD" \
         $SET_ARGS \
         --wait --timeout 10m
+  # Выкладки идут по одной: два helm upgrade сразу упали бы на «another operation in progress».
+  resource_group: production
   environment:
     name: production
     url: https://topbar.finea.kz
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
-      when: manual
