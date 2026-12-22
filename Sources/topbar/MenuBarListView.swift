@@ -128,7 +128,7 @@ struct MenuBarListView: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let message = model.message {
-                Text(message).font(.system(size: 11)).foregroundStyle(Color(red: 1, green: 0.7, blue: 0.25))
+                Text(message).font(.system(size: 11)).foregroundStyle(Color.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text("Булавка закрепляет значок: он встаёт вверху этого списка и плиткой в «Закреплённые значки» на острове. Глаз убирает значок из этого списка. В самой строке меню значки так не двигаются: их переставляют ⌘ + перетаскивание.")
@@ -230,7 +230,7 @@ struct MenuBarRow: View {
             Spacer(minLength: 6)
             if entry.visibility == .underNotch {
                 Text("под вырезом")
-                    .font(.system(size: 10.5)).foregroundStyle(Color(red: 1, green: 0.7, blue: 0.25))
+                    .font(.system(size: 10.5)).foregroundStyle(Color.orange)
             }
             if model.isPinned(entry), hovering {
                 Button { model.moveToTop(entry) } label: { Image(systemName: "arrow.up.to.line") }
@@ -240,14 +240,14 @@ struct MenuBarRow: View {
                 Image(systemName: hidden ? "eye.slash" : "eye").frame(width: 20)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(hidden ? Color.primary : (hovering ? Color.secondary : Color.secondary.opacity(0.6)))
+            .foregroundStyle(hidden ? Color.primary : (hovering ? Color.primary : Color.secondary))
             .help(hidden ? "Вернуть значок в список" : "Убрать значок из этого списка (в строке меню он останется)")
             .accessibilityLabel(hidden ? "Вернуть значок \(entry.title)" : "Скрыть значок \(entry.title)")
             Button { model.togglePin(entry) } label: {
                 Image(systemName: model.isPinned(entry) ? "pin.fill" : "pin").frame(width: 20)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(model.isPinned(entry) ? Color.primary : (hovering ? Color.secondary : Color.secondary.opacity(0.6)))
+            .foregroundStyle(model.isPinned(entry) ? Color.primary : (hovering ? Color.primary : Color.secondary))
             .help(model.isPinned(entry) ? "Открепить: значок уйдёт и с острова" : "Закрепить: значок встанет вверху списка и плиткой на острове")
             .accessibilityLabel(model.isPinned(entry) ? "Открепить значок \(entry.title)" : "Закрепить значок \(entry.title) вверху списка и на острове")
         }

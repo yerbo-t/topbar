@@ -107,7 +107,7 @@ struct DockPage: View {
         .foregroundStyle(isActive ? Color.white : Color.primary)
         .padding(.horizontal, 8).frame(height: 28)
         .background(RoundedRectangle(cornerRadius: 6).fill(isActive ? Color.accentColor : .clear))
-        .overlay(alignment: .top) { if profileDropId == profile.id { Capsule().fill(Color.accentColor).frame(height: 3).offset(y: -2) } }
+        .overlay { if profileDropId == profile.id { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: 2) } }
         .contentShape(Rectangle())
         .onTapGesture { dock.select(profile.id) }
         .accessibilityElement(children: .combine)
@@ -148,7 +148,7 @@ struct DockPage: View {
                     .frame(width: 170).labelsHidden()
             }
             if dock.book.profiles.count > 1 {
-                SettingsRow(title: "Профиль с клавиатуры", note: "⌃⌥1 — первый профиль в списке, ⌃⌥2 — второй и дальше по порядку") {
+                SettingsRow(title: "Профиль с клавиатуры", note: "Control+Option+1 — первый в списке, дальше по порядку") {
                     Toggle("Профиль с клавиатуры", isOn: $dock.areShortcutsOn).toggleStyle(.switch).labelsHidden()
                 }
             }
@@ -161,12 +161,15 @@ struct DockPage: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsCaption("Ряд")
             SettingsBlock(padding: 10) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 40, maximum: 40), spacing: 6)], alignment: .leading, spacing: 6) {
-                    ForEach(dock.book.active.entries) { entry in cell(entry) }
+                // Высота задана числом строк (в ширину колонки входит десять значков): сама сетка её занижает, и третья строка
+                // рисовалась поверх пояснения. Выше трёх строк ряд не растёт, иначе полке не остаётся места.
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 40, maximum: 40), spacing: 6)], alignment: .leading, spacing: 6) {
+                        ForEach(dock.book.active.entries) { entry in cell(entry) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                .frame(maxWidth: .infinity, minHeight: 40, alignment: .topLeading)
-                // Без этого полка снизу отнимает высоту: блок оставался на две строки, а третья рисовалась поверх пояснения.
-                .fixedSize(horizontal: false, vertical: true)
+                .frame(height: CGFloat(min(max((dock.book.active.entries.count + 9) / 10, 1), 3)) * 46 - 6)
             }
             SettingsFootnote("Перетащи значок, чтобы переставить, щёлкни — чтобы убрать. Dock обновится, когда закончишь.")
         }
@@ -254,7 +257,7 @@ struct DockPage: View {
     }
 
     /// Строка-переключатель: отмеченное стоит в ряду.
-    private func choice(_ title: String, note: String? = nil, isOn: Bool, isFirst: Bool, set: @escaping (Bool) -> Void, @ViewBuilder icon: () -> some View) -> some View {
+    private func choice(_ title: String, note: String? = nil, isOn: Bool, isFirst: Bool, offSymbol: String = "circle", set: @escaping (Bool) -> Void, @ViewBuilder icon: () -> some View) -> some View {
         VStack(spacing: 0) {
             if !isFirst { Divider().padding(.leading, 46) }
             Button { set(!isOn) } label: {
@@ -265,7 +268,7 @@ struct DockPage: View {
                         if let note { Text(note).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading) }
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.system(size: 16))
+                    Image(systemName: isOn ? "checkmark.circle.fill" : offSymbol).font(.system(size: 16))
                         .foregroundStyle(isOn ? Color.accentColor : Color.secondary.opacity(0.6))
                 }
                 .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: note == nil ? 38 : 50, alignment: .leading)
@@ -311,7 +314,7 @@ struct DockPage: View {
                     WidgetBadge(widget: widget).frame(width: 28, height: 28)
                 }
             }
-            choice("Промежуток", note: "Пустое место между значками. Можно несколько", isOn: false, isFirst: false,
+            choice("Промежуток", note: "Пустое место между значками. Можно несколько", isOn: false, isFirst: false, offSymbol: "plus.circle",
                    set: { _ in dock.edit { $0.insert(.spacer(number: .random(in: 1...UInt32.max))) } }) {
                 Image(systemName: "arrow.left.and.right").frame(width: 28, height: 28)
             }
@@ -359,7 +362,7 @@ struct DockPage: View {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let usual = ["Downloads", "Documents", "Desktop"].map { home.appendingPathComponent($0).path }
         let inRow = dock.book.active.entries.compactMap { if case .folder(let path) = $0.kind { path } else { nil } }
-        return VStack(alignment: .leading, spacing: 8) {
+        return ScrollView { VStack(alignment: .leading, spacing: 8) {
             let paths = inRow + usual.filter { !inRow.contains($0) }
             SettingsBlock {
                 ForEach(paths, id: \.self) { path in
@@ -369,7 +372,7 @@ struct DockPage: View {
                 }
             }
             Button("Другая папка…") { pickFolder() }
-        }
+        } }
     }
 
     // MARK: низ
