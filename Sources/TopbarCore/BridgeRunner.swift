@@ -15,7 +15,7 @@ public enum BridgeRunner {
         ackTimeout: Double = 0.3,
         decisionTimeout: Double = 600,
         makeRequestId: () -> String = { UUID().uuidString },
-        isInsideCmux: (Int32) -> Bool = { ProcessProbe.ancestorPid(matching: { $0 == "cmux" }, from: $0) != nil }
+        isInCmuxPane: (Int32) -> Bool = { ProcessProbe.isInCmuxPane(pid: $0) }
     ) -> Data? {
         let deadline = Date().addingTimeInterval(ackTimeout)
         guard let decoded = try? JSONDecoder().decode(HookEvent.self, from: stdin) else { return nil }
@@ -34,9 +34,9 @@ public enum BridgeRunner {
         var hints = environment
             .filter { key, _ in hintPrefixes.contains { key.hasPrefix($0) } }
             .mapValues { String($0.prefix(200)) }
-        // `CMUX_SURFACE_ID` наследуется и тем, кто от вкладки отсоединился (tmux, zellij, dtach): берём его, только если cmux
-        // действительно среди предков процесса сессии, иначе переход и крест попали бы в чужую вкладку.
-        if let surface = environment[TerminalTab.cmuxSurfaceHint], isInsideCmux(claudePid > 0 ? claudePid : parentPid) {
+        // `CMUX_SURFACE_ID` наследуется и тем, кто от панели отсоединился или открыл свой терминал внутри неё: берём его,
+        // только если процесс сессии сидит прямо в панели, иначе переход и крест попали бы в чужую.
+        if let surface = environment[TerminalTab.cmuxSurfaceHint], isInCmuxPane(claudePid > 0 ? claudePid : parentPid) {
             hints[TerminalTab.cmuxSurfaceHint] = String(surface.prefix(200))
         }
 

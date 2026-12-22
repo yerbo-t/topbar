@@ -54,6 +54,26 @@ public enum ProcessProbe {
         return nil
     }
 
+    /// Процесс сидит прямо в панели cmux: верхний предок — приложение cmux, а tty тот же, что у первого процесса под ним.
+    /// Отсоединившийся сервер (tmux, zellij) до cmux не доходит, а вложенный терминал (`:terminal` в nvim, `script`) имеет свой
+    /// tty — и тот и другой носят чужой `CMUX_SURFACE_ID`.
+    public static func isInCmuxPane(pid: Int32, parentOf: (Int32) -> Int32? = { parentPid(of: $0) },
+                                    nameOf: (Int32) -> String? = { name(of: $0) },
+                                    ttyOf: (Int32) -> String? = { ttyName(of: $0) }) -> Bool {
+        var below = pid
+        var current = pid
+        for _ in 0..<32 {
+            guard let parent = parentOf(current) else { return false }
+            if parent <= 1 {
+                guard current != pid, nameOf(current) == "cmux", let tty = ttyOf(pid) else { return false }
+                return ttyOf(below) == tty
+            }
+            below = current
+            current = parent
+        }
+        return false
+    }
+
     /// Командные строки дочерних процессов: pid → аргументы через пробел (перевод строки внутри аргумента сохраняется).
     public static func childCommandLines(of pid: Int32) -> [Int32: String] {
         var lines: [Int32: String] = [:]

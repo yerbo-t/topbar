@@ -19,6 +19,7 @@ public enum TerminalHost {
         }
     }
 
+    /// Идентификатор приложения cmux.
     public static let cmux = "com.cmuxterm.app"
 
     public static let apps: [App] = [

@@ -211,6 +211,7 @@ enum TerminalScripting {
         compiled[bundleId] = script
         var error: NSDictionary?
         let value = script?.executeAndReturnError(&error).stringValue
+        if let error { logFailure(bundleId: bundleId, error: error) }
         cachedKey[bundleId] = error == nil ? (value, Date().addingTimeInterval(0.5)) : (nil, Date().addingTimeInterval(5))
         return cachedKey[bundleId]?.value
     }
@@ -240,8 +241,12 @@ enum TerminalScripting {
         var error: NSDictionary?
         let result = NSAppleScript(source: guarded(script(key)))?.executeAndReturnError(&error).stringValue
         cachedKey[bundleId] = nil
-        // Без этой строки сломанный скрипт выглядит так же, как «приложение просто вышло вперёд».
-        if let error { NSLog("topbar: скрипт терминала %@ не выполнен, ошибка %@", bundleId, "\(error[NSAppleScript.errorNumber] ?? "?")") }
+        if let error { logFailure(bundleId: bundleId, error: error) }
         return error == nil && result == "ok"
+    }
+
+    /// Без этой строки сломанный скрипт выглядит так же, как «приложение просто вышло вперёд».
+    private static func logFailure(bundleId: String, error: NSDictionary) {
+        NSLog("topbar: скрипт терминала %@ не выполнен, ошибка %@", bundleId, "\(error[NSAppleScript.errorNumber] ?? "?")")
     }
 }

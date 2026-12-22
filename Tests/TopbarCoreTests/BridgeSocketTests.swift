@@ -12,7 +12,7 @@ final class BridgeSocketTests: XCTestCase {
              insideCmux: Bool = false) -> Data? {
         // parentPid: 1 (launchd) — предка `claude` нет, номер процесса сессии остаётся неизвестным.
         BridgeRunner.run(stdin: data, environment: env, parentPid: 1, socketPath: path,
-                         ackTimeout: ack, decisionTimeout: decision, isInsideCmux: { _ in insideCmux })
+                         ackTimeout: ack, decisionTimeout: decision, isInCmuxPane: { _ in insideCmux })
     }
 
     func testNoServerMeansSilentNilQuickly() {
