@@ -6,7 +6,7 @@ import Foundation
 public enum TerminalTab {
     public static let cmuxSurfaceHint = "CMUX_SURFACE_ID"
 
-    public static func key(for session: Session, bundleId: String?) -> String? {
+    public static func key(for session: Session, bundleId: String) -> String? {
         if bundleId == TerminalHost.cmux {
             return session.hints[cmuxSurfaceHint].flatMap { UUID(uuidString: $0)?.uuidString }
         }

@@ -36,8 +36,7 @@ public enum BridgeRunner {
             .mapValues { String($0.prefix(200)) }
         // `CMUX_SURFACE_ID` наследуется и тем, кто от вкладки отсоединился (tmux, zellij, dtach): берём его, только если cmux
         // действительно среди предков процесса сессии, иначе переход и крест попали бы в чужую вкладку.
-        if let surface = environment[TerminalTab.cmuxSurfaceHint], claudePid > 0 || parentPid > 0,
-           isInsideCmux(claudePid > 0 ? claudePid : parentPid) {
+        if let surface = environment[TerminalTab.cmuxSurfaceHint], isInsideCmux(claudePid > 0 ? claudePid : parentPid) {
             hints[TerminalTab.cmuxSurfaceHint] = String(surface.prefix(200))
         }
 
