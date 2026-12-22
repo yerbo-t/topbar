@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "topbar.fullname" . }}-data
+  labels:
+    {{- include "topbar.labels" . | nindent 4 }}
+  annotations:
+    # База установок переживает удаление релиза.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: {{ .Values.storage.className }}
+  resources:
+    requests:
+      storage: {{ .Values.storage.size }}

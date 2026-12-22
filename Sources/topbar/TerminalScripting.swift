@@ -36,18 +36,18 @@ final class AutomationAccess: @unchecked Sendable {
 }
 
 /// Управление терминалами через их AppleScript-словарь: какая вкладка в фокусе и как перенести владельца к вкладке сессии.
-/// Умеют Ghostty, Terminal и iTerm2; у остальных приложение просто выходит вперёд. Нужен доступ «Автоматизация» (система
+/// Умеют Ghostty, cmux, Terminal и iTerm2; у остальных приложение просто выходит вперёд. Нужен доступ «Автоматизация» (система
 /// спросит один раз на приложение). Терминал не запускаем: если он закрыт, не делаем ничего.
 @MainActor
 enum TerminalScripting {
     struct Driver {
         let name: String
-        /// Строка AppleScript: tty вкладки в фокусе.
+        /// Строка AppleScript: ключ вкладки в фокусе (`TerminalTab`).
         let focusedScript: String
-        /// Строка AppleScript: выбрать вкладку с этим tty (`/dev/ttys004`) и вернуть "ok", если нашли.
-        let focusScript: (_ device: String) -> String
-        /// Строка AppleScript: закрыть вкладку (или часть окна) с этим tty и вернуть "ok"; nil — закрывать не умеем.
-        var closeScript: ((_ device: String) -> String)? = nil
+        /// Строка AppleScript: выбрать вкладку с этим ключом и вернуть "ok", если нашли.
+        let focusScript: (_ key: String) -> String
+        /// Строка AppleScript: закрыть вкладку (или часть окна) с этим ключом и вернуть "ok"; nil — закрывать не умеем.
+        var closeScript: ((_ key: String) -> String)? = nil
     }
 
     static let ghostty = "com.mitchellh.ghostty"
@@ -83,6 +83,40 @@ enum TerminalScripting {
                         return "ok"
                     end if
                     return "none"
+                end tell
+                """ }),
+        // cmux: `tab` в словаре — это workspace с несколькими терминалами, поэтому закрывается только `terminal`. Окна и
+        // workspace берём по номерам: ссылки из `repeat with w in windows` cmux не разрешает (замер 0.65.2, 2026-12-22).
+        TerminalHost.cmux: Driver(
+            name: "cmux",
+            focusedScript: """
+                tell application id "com.cmuxterm.app"
+                    set focusedOne to focused terminal of selected tab of front window
+                    if focusedOne is missing value then return "none"
+                    return id of focusedOne
+                end tell
+                """,
+            focusScript: { surface in """
+                tell application id "com.cmuxterm.app"
+                    repeat with wi from 1 to (count of windows)
+                        repeat with ti from 1 to (count of tabs of window wi)
+                            if (count of (terminals of tab ti of window wi whose id is "\(surface)")) > 0 then
+                                set windowId to id of window wi
+                                select tab (tab ti of window wi)
+                                focus (terminal id "\(surface)")
+                                activate window (window id windowId)
+                                return "ok"
+                            end if
+                        end repeat
+                    end repeat
+                    return "none"
+                end tell
+                """ },
+            closeScript: { surface in """
+                tell application id "com.cmuxterm.app"
+                    if (count of (terminals whose id is "\(surface)")) is 0 then return "none"
+                    close (terminal id "\(surface)")
+                    return "ok"
                 end tell
                 """ }),
         "com.apple.Terminal": Driver(
@@ -157,7 +191,7 @@ enum TerminalScripting {
     ]
 
     /// Ответ о вкладке в фокусе: значение и до какого времени ему верить (ошибку помним дольше, чтобы не мучить зависший терминал).
-    private static var cachedTTY: [String: (value: String?, until: Date)] = [:]
+    private static var cachedKey: [String: (value: String?, until: Date)] = [:]
     private static var compiled: [String: NSAppleScript] = [:]
 
     /// Скрипт с предельным временем ожидания: зависший терминал задерживает приложение не дольше двух секунд.
@@ -169,23 +203,25 @@ enum TerminalScripting {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).isEmpty
     }
 
-    /// Вкладка в фокусе (`/dev/ttys004`); ответ кэшируется на полсекунды, чтобы не гонять AppleScript на каждое событие.
-    static func focusedTTY(bundleId: String) -> String? {
+    /// Ключ вкладки в фокусе (`TerminalTab`); ответ кэшируется на полсекунды, чтобы не гонять AppleScript на каждое событие.
+    static func focusedKey(bundleId: String) -> String? {
         guard let driver = drivers[bundleId], isRunning(bundleId), AutomationAccess.shared.isGranted(bundleId) else { return nil }
-        if let cached = cachedTTY[bundleId], Date() < cached.until { return cached.value }
+        if let cached = cachedKey[bundleId], Date() < cached.until { return cached.value }
         let script = compiled[bundleId] ?? NSAppleScript(source: guarded(driver.focusedScript))
         compiled[bundleId] = script
         var error: NSDictionary?
         let value = script?.executeAndReturnError(&error).stringValue
-        cachedTTY[bundleId] = error == nil ? (value, Date().addingTimeInterval(0.5)) : (nil, Date().addingTimeInterval(5))
-        return cachedTTY[bundleId]?.value
+        if let error { logFailure(bundleId: bundleId, error: error) }
+        cachedKey[bundleId] = error == nil ? (value, Date().addingTimeInterval(0.5)) : (nil, Date().addingTimeInterval(5))
+        return cachedKey[bundleId]?.value
     }
 
-    /// Перенести во вкладку с этим tty (`ttys004`): вкладка выбирается, окно выходит вперёд. false — не нашли или нет доступа.
+    /// Перенести во вкладку с этим ключом (`TerminalTab`): вкладка выбирается, окно выходит вперёд. false — не нашли или нет
+    /// доступа.
     @discardableResult
-    static func focus(bundleId: String, tty: String) -> Bool {
+    static func focus(bundleId: String, key: String) -> Bool {
         guard let driver = drivers[bundleId] else { return false }
-        return run(driver.focusScript, bundleId: bundleId, tty: tty)
+        return run(driver.focusScript, bundleId: bundleId, key: key)
     }
 
     /// Умеем закрыть вкладку этого терминала: есть скрипт, терминал запущен, доступ «Автоматизация» дан.
@@ -193,19 +229,24 @@ enum TerminalScripting {
         drivers[bundleId]?.closeScript != nil && isRunning(bundleId) && AutomationAccess.shared.isGranted(bundleId)
     }
 
-    /// Закрыть вкладку с этим tty. false — не умеем, не нашли или нет доступа.
+    /// Закрыть вкладку с этим ключом. false — не умеем, не нашли или нет доступа.
     @discardableResult
-    static func close(bundleId: String, tty: String) -> Bool {
+    static func close(bundleId: String, key: String) -> Bool {
         guard let script = drivers[bundleId]?.closeScript else { return false }
-        return run(script, bundleId: bundleId, tty: tty)
+        return run(script, bundleId: bundleId, key: key)
     }
 
-    private static func run(_ script: (String) -> String, bundleId: String, tty: String) -> Bool {
+    private static func run(_ script: (String) -> String, bundleId: String, key: String) -> Bool {
         guard isRunning(bundleId), AutomationAccess.shared.isGranted(bundleId) else { return false }
-        let device = "/dev/" + tty.filter { $0.isLetter || $0.isNumber }
         var error: NSDictionary?
-        let result = NSAppleScript(source: guarded(script(device)))?.executeAndReturnError(&error).stringValue
-        cachedTTY[bundleId] = nil
+        let result = NSAppleScript(source: guarded(script(key)))?.executeAndReturnError(&error).stringValue
+        cachedKey[bundleId] = nil
+        if let error { logFailure(bundleId: bundleId, error: error) }
         return error == nil && result == "ok"
+    }
+
+    /// Без этой строки сломанный скрипт выглядит так же, как «приложение просто вышло вперёд».
+    private static func logFailure(bundleId: String, error: NSDictionary) {
+        NSLog("topbar: скрипт терминала %@ не выполнен, ошибка %@", bundleId, "\(error[NSAppleScript.errorNumber] ?? "?")")
     }
 }

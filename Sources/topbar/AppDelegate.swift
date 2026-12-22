@@ -56,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--debug-feedback") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.telemetry.askFeedback() }
         }
-        // Точное определение вкладки в Ghostty (Terminal и iTerm2 спросим, когда владелец окажется в них с сессией): узнать (и при необходимости спросить) разрешение «Автоматизация».
+        // Точное определение вкладки в Ghostty (cmux, Terminal и iTerm2 спросим, когда владелец окажется в них с сессией): узнать (и при необходимости спросить) разрешение «Автоматизация».
         if !CommandLine.arguments.contains("--skip-onboarding") { AutomationAccess.shared.refresh(TerminalScripting.ghostty, ask: true) }
         // У остальных терминалов только узнаём, дан ли доступ, не спрашивая: иначе после запуска первый переход к вкладке
         // Terminal лишь выводил его вперёд, пока владелец не побывает в нём с сессией.

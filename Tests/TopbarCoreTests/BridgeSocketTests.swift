@@ -8,10 +8,11 @@ final class BridgeSocketTests: XCTestCase {
         return try! JSONSerialization.data(withJSONObject: d)
     }
 
-    func run(_ data: Data, path: String, ack: Double = 0.3, decision: Double = 5, env: [String: String] = [:]) -> Data? {
+    func run(_ data: Data, path: String, ack: Double = 0.3, decision: Double = 5, env: [String: String] = [:],
+             insideCmux: Bool = false) -> Data? {
         // parentPid: 1 (launchd) — предка `claude` нет, номер процесса сессии остаётся неизвестным.
         BridgeRunner.run(stdin: data, environment: env, parentPid: 1, socketPath: path,
-                         ackTimeout: ack, decisionTimeout: decision)
+                         ackTimeout: ack, decisionTimeout: decision, isInCmuxPane: { _ in insideCmux })
     }
 
     func testNoServerMeansSilentNilQuickly() {
@@ -163,7 +164,7 @@ final class BridgeSocketTests: XCTestCase {
 
     // MARK: процесс сессии, облегчение событий
 
-    func receive(_ data: Data, env: [String: String] = [:]) -> BridgeMessage? {
+    func receive(_ data: Data, env: [String: String] = [:], insideCmux: Bool = false) -> BridgeMessage? {
         let path = Fx.socketPath()
         let got = expectation(description: "message")
         var received: BridgeMessage?
@@ -172,7 +173,7 @@ final class BridgeSocketTests: XCTestCase {
         }
         XCTAssertNoThrow(try server.start())
         defer { server.stop() }
-        _ = run(data, path: path, env: env)
+        _ = run(data, path: path, env: env, insideCmux: insideCmux)
         wait(for: [got], timeout: 2)
         return received
     }
@@ -187,6 +188,16 @@ final class BridgeSocketTests: XCTestCase {
         XCTAssertEqual(receive(hookJSON("Stop"), env: ["__CFBundleIdentifier": "com.microsoft.VSCode"])?.hostBundleId, "com.microsoft.VSCode")
         XCTAssertEqual(receive(hookJSON("Stop"), env: ["CLAUDE_CODE_ENTRYPOINT": "claude-vscode"])?.hostBundleId, "com.microsoft.VSCode")
         XCTAssertNil(receive(hookJSON("Stop"))?.hostBundleId)
+    }
+
+    func testBridgeTakesOnlySurfaceIdFromCmux() {
+        let env = ["CMUX_SURFACE_ID": "s", "CMUX_SURFACE_ID_OLD": "o", "CMUX_SOCKET_CAPABILITY": "secret"]
+        XCTAssertEqual(receive(hookJSON("Stop"), env: env, insideCmux: true)?.hints, ["CMUX_SURFACE_ID": "s"])
+    }
+
+    func testBridgeDropsSurfaceIdWhenProcessIsNotInsideCmux() {
+        // tmux, zellij и любой отсоединившийся сервер наследуют переменную чужой вкладки: крест закрыл бы её.
+        XCTAssertEqual(receive(hookJSON("Stop"), env: ["CMUX_SURFACE_ID": "s"])?.hints, [:])
     }
 
     func testWindowHintsAreCollectedFromEnvironment() {

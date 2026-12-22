@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "topbar.fullname" . }}
+  labels:
+    {{- include "topbar.labels" . | nindent 4 }}
+spec:
+  # Один под и замена «сначала стоп, потом старт»: SQLite не терпит двух писателей.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "topbar.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "topbar.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
+    spec:
+      {{- if .Values.imageCredentials.create }}
+      imagePullSecrets:
+        - name: {{ include "topbar.fullname" . }}-registry
+      {{- end }}
+      securityContext:
+        # node в образе; без группы том, созданный root, службе не открыть
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: app
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: {{ include "topbar.fullname" . }}-config
+            - secretRef:
+                name: {{ include "topbar.secretName" . }}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            failureThreshold: 40
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "topbar.fullname" . }}-data
