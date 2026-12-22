@@ -244,7 +244,7 @@ final class IslandViewModel: ObservableObject {
         collapse()
     }
 
-    /// Владелец смотрит на сессию: приложение-хост активно, а для терминалов с точным определением (Ghostty, Terminal, iTerm2) —
+    /// Владелец смотрит на сессию: приложение-хост активно, а для терминалов с точным определением (Ghostty, cmux, Terminal, iTerm2) —
     /// ещё и вкладка сессии в фокусе.
     func isWatching(_ session: Session) -> Bool {
         let front = system.frontmostBundleId
@@ -252,9 +252,9 @@ final class IslandViewModel: ObservableObject {
         if let front, WatchPolicy.hostBundleId(of: session) == front, TerminalScripting.supports(front) {
             // Первый раз, когда владелец в терминале с сессией, спросим «Автоматизацию»: тогда узнаем и вкладку.
             if !AutomationAccess.shared.isGranted(front) { AutomationAccess.shared.refresh(front, ask: true) }
-            if session.tty != nil { focused = TerminalScripting.focusedTTY(bundleId: front) }
+            if TerminalTab.key(for: session, bundleId: front) != nil { focused = TerminalScripting.focusedKey(bundleId: front) }
         }
-        return WatchPolicy.isWatching(session, frontmostBundleId: front, focusedTTY: focused)
+        return WatchPolicy.isWatching(session, frontmostBundleId: front, focusedKey: focused)
     }
 
     var mode: IslandMode { presenter.mode }

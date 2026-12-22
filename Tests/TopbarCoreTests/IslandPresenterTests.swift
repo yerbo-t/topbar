@@ -202,15 +202,15 @@ final class IslandPresenterTests: XCTestCase {
         var s = session("a", .working, host: "Ghostty")
         s.tty = "ttys004"
         let ghostty = "com.mitchellh.ghostty"
-        XCTAssertTrue(WatchPolicy.isWatching(s, frontmostBundleId: ghostty, focusedTTY: "/dev/ttys004"))
-        XCTAssertFalse(WatchPolicy.isWatching(s, frontmostBundleId: ghostty, focusedTTY: "/dev/ttys001"),
+        XCTAssertTrue(WatchPolicy.isWatching(s, frontmostBundleId: ghostty, focusedKey: "/dev/ttys004"))
+        XCTAssertFalse(WatchPolicy.isWatching(s, frontmostBundleId: ghostty, focusedKey: "/dev/ttys001"),
                        "Ghostty активен, но в фокусе другая вкладка: на эту сессию не смотрят")
-        XCTAssertTrue(WatchPolicy.isWatching(s, frontmostBundleId: ghostty, focusedTTY: nil),
+        XCTAssertTrue(WatchPolicy.isWatching(s, frontmostBundleId: ghostty, focusedKey: nil),
                       "не удалось узнать фокус — решаем по приложению")
         s.tty = nil
-        XCTAssertTrue(WatchPolicy.isWatching(s, frontmostBundleId: ghostty, focusedTTY: "/dev/ttys001"),
+        XCTAssertTrue(WatchPolicy.isWatching(s, frontmostBundleId: ghostty, focusedKey: "/dev/ttys001"),
                       "терминал сессии неизвестен — решаем по приложению")
-        XCTAssertFalse(WatchPolicy.isWatching(s, frontmostBundleId: "com.apple.Safari", focusedTTY: "/dev/ttys004"))
+        XCTAssertFalse(WatchPolicy.isWatching(s, frontmostBundleId: "com.apple.Safari", focusedKey: "/dev/ttys004"))
     }
 
     func testSameForDisplayIgnoresInvisibleFields() {
@@ -253,8 +253,8 @@ final class IslandPresenterTests: XCTestCase {
         s.tty = "ttys002"
         XCTAssertTrue(WatchPolicy.isWatching(s, frontmostBundleId: "com.apple.Terminal"), "терминал без точного определения — по приложению")
         XCTAssertFalse(WatchPolicy.isWatching(s, frontmostBundleId: "com.mitchellh.ghostty"))
-        XCTAssertTrue(WatchPolicy.isWatching(s, frontmostBundleId: "com.apple.Terminal", focusedTTY: "/dev/ttys002"))
-        XCTAssertFalse(WatchPolicy.isWatching(s, frontmostBundleId: "com.apple.Terminal", focusedTTY: "/dev/ttys009"),
+        XCTAssertTrue(WatchPolicy.isWatching(s, frontmostBundleId: "com.apple.Terminal", focusedKey: "/dev/ttys002"))
+        XCTAssertFalse(WatchPolicy.isWatching(s, frontmostBundleId: "com.apple.Terminal", focusedKey: "/dev/ttys009"),
                        "другая вкладка того же терминала")
     }
 

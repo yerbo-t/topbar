@@ -200,7 +200,7 @@ struct SetupGuideView: View {
         return StepCard(number: 3, title: "Разрешите управлять терминалом", state: state) {
             Text("Тогда по клику на сессию откроется именно её вкладка. Без этого topbar просто выводит приложение терминала вперёд. Разрешение нужно один раз для каждого терминала. Warp, WezTerm, kitty, VS Code, Cursor и другие работают и без него.")
             if model.terminals.isEmpty {
-                Text("Ghostty, Terminal и iTerm2 не найдены, этот шаг не нужен.").foregroundStyle(Color(white: 0.55))
+                Text("Ghostty, cmux, Terminal и iTerm2 не найдены, этот шаг не нужен.").foregroundStyle(Color(white: 0.55))
             }
             ForEach(model.terminals) { terminal in
                 HStack(spacing: 10) {

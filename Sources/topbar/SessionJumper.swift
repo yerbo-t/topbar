@@ -1,14 +1,14 @@
 import AppKit
 import TopbarCore
 
-/// Перенос владельца к сессии. Ghostty, Terminal и iTerm2 — к нужной вкладке и окну (нужно разрешение «Автоматизация»);
+/// Перенос владельца к сессии. Ghostty, cmux, Terminal и iTerm2 — к нужной вкладке и окну (нужно разрешение «Автоматизация»);
 /// редакторы вроде VS Code и Cursor — к окну проекта; любое другое приложение просто выходит вперёд.
 @MainActor
 enum SessionJumper {
     static func open(_ session: Session) {
         guard let bundleId = hostBundleId(of: session) else { return }
-        if let tty = session.tty, TerminalScripting.supports(bundleId) {
-            if TerminalScripting.focus(bundleId: bundleId, tty: tty) {
+        if TerminalScripting.supports(bundleId), let key = TerminalTab.key(for: session, bundleId: bundleId) {
+            if TerminalScripting.focus(bundleId: bundleId, key: key) {
                 activate(bundleId)
                 return
             }

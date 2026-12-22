@@ -189,6 +189,19 @@ final class BridgeSocketTests: XCTestCase {
         XCTAssertNil(receive(hookJSON("Stop"))?.hostBundleId)
     }
 
+    func testBridgeTakesOnlySurfaceIdFromCmux() {
+        let msg = receive(hookJSON("Stop"), env: ["CMUX_SURFACE_ID": "s", "CMUX_SOCKET_CAPABILITY": "secret"])
+        XCTAssertEqual(msg?.hints, ["CMUX_SURFACE_ID": "s"])
+    }
+
+    func testBridgeDropsCmuxSurfaceIdUnderMultiplexer() {
+        // Под tmux и screen переменная унаследована от терминала, где стартовал сервер: крест закрыл бы чужой.
+        for multiplexer in ["TMUX", "STY"] {
+            let msg = receive(hookJSON("Stop"), env: ["CMUX_SURFACE_ID": "s", multiplexer: "1"])
+            XCTAssertEqual(msg?.hints, [:], multiplexer)
+        }
+    }
+
     func testWindowHintsAreCollectedFromEnvironment() {
         let msg = receive(hookJSON("Stop"), env: ["GHOSTTY_RESOURCES_DIR": "/x", "VSCODE_PID": "7", "PATH": "/bin", "TERM_SESSION_ID": "w0t0p0"])
         XCTAssertEqual(msg?.hints, ["GHOSTTY_RESOURCES_DIR": "/x", "VSCODE_PID": "7", "TERM_SESSION_ID": "w0t0p0"])

@@ -127,10 +127,10 @@ public enum WatchPolicy {
     }
 
     /// Владелец смотрит на сессию: активно приложение-хост; если известен терминал сессии и удалось узнать терминал в фокусе
-    /// (`focusedTTY`, например `/dev/ttys004`), они должны совпасть. Не удалось узнать — по приложению.
-    public static func isWatching(_ session: Session, frontmostBundleId: String?, focusedTTY: String? = nil) -> Bool {
+    /// (`focusedKey`, см. `TerminalTab`), они должны совпасть. Не удалось узнать — по приложению.
+    public static func isWatching(_ session: Session, frontmostBundleId: String?, focusedKey: String? = nil) -> Bool {
         guard let expected = hostBundleId(of: session), let front = frontmostBundleId, front == expected else { return false }
-        if let tty = session.tty, let focused = focusedTTY { return focused == "/dev/" + tty }
+        if let focused = focusedKey, let key = TerminalTab.key(for: session, bundleId: front) { return focused == key }
         return true
     }
 

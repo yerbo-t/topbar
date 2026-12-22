@@ -19,8 +19,12 @@ public enum TerminalHost {
         }
     }
 
+    public static let cmux = "com.cmuxterm.app"
+
     public static let apps: [App] = [
         App("Ghostty", "com.mitchellh.ghostty", term: "ghostty"),
+        // Без `term`: cmux построен на Ghostty и ставит `TERM_PROGRAM=ghostty`.
+        App("cmux", cmux),
         App("Terminal", "com.apple.Terminal", term: "Apple_Terminal"),
         App("iTerm2", "com.googlecode.iterm2", term: "iTerm.app"),
         App("Warp", "dev.warp.Warp-Stable", term: "WarpTerminal"),

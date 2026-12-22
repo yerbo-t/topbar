@@ -3,7 +3,8 @@ import Foundation
 /// Логика моста: прочитать событие хука, передать ядру, при запросе разрешения дождаться решения.
 public enum BridgeRunner {
     static let claudeProcessNames: Set<String> = ["claude", "claude.exe"]
-    static let hintPrefixes = ["GHOSTTY_", "VSCODE_", "ITERM_", "WEZTERM_", "TERM_SESSION_ID", "TERM_PROGRAM_VERSION"]
+    static let hintPrefixes = ["GHOSTTY_", "VSCODE_", "ITERM_", "WEZTERM_", "TERM_SESSION_ID", "TERM_PROGRAM_VERSION",
+                               TerminalTab.cmuxSurfaceHint]
 
     /// Возвращает то, что нужно напечатать в stdout хука (JSON решения), либо nil — «без решения».
     /// Всё до получения «принято» укладывается в один общий срок `ackTimeout`.
@@ -30,8 +31,11 @@ public enum BridgeRunner {
         let unattended = environment["CLAUDE_CODE_SESSION_ATTENDED"] == "0"
             || (environment["CLAUDE_CODE_ENTRYPOINT"]?.hasPrefix("sdk") ?? false)
 
+        // Под tmux и screen `CMUX_SURFACE_ID` унаследован от терминала, где стартовал сервер: это чужая вкладка.
+        let multiplexed = environment["TMUX"] != nil || environment["STY"] != nil
         let hints = environment
             .filter { key, _ in hintPrefixes.contains { key.hasPrefix($0) } }
+            .filter { key, _ in !(multiplexed && key == TerminalTab.cmuxSurfaceHint) }
             .mapValues { String($0.prefix(200)) }
 
         let message = BridgeMessage(
