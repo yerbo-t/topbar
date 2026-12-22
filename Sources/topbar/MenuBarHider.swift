@@ -490,6 +490,8 @@ final class MenuBarHider {
         guard let pusher else { return }
         pusher.isVisible = true
         pusher.length = isCollapsed ? Self.hiddenLength : NSStatusItem.variableLength
+        // Длинный значок на широком мониторе виден целиком, и черта торчала посреди строки: свёрнутый — пустой.
+        pusher.button?.image = isCollapsed ? nil : Self.dividerImage()
     }
 
     /// Сколько значков лежит левее выталкивателя в видимой части строки; nil — узнать нечем: строка меню не видна
