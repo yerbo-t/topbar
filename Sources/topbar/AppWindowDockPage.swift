@@ -165,6 +165,8 @@ struct DockPage: View {
                     ForEach(dock.book.active.entries) { entry in cell(entry) }
                 }
                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .topLeading)
+                // Без этого полка снизу отнимает высоту: блок оставался на две строки, а третья рисовалась поверх пояснения.
+                .fixedSize(horizontal: false, vertical: true)
             }
             SettingsFootnote("Перетащи значок, чтобы переставить, щёлкни — чтобы убрать. Dock обновится, когда закончишь.")
         }
