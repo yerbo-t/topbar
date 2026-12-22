@@ -99,7 +99,7 @@ struct ClaudePage: View {
                     .foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
             Section("Переход к вкладке терминала") {
-                ForEach(TerminalScripting.drivers.sorted { $0.value.name < $1.value.name }, id: \.key) { id, driver in
+                ForEach(TerminalScripting.drivers.sorted { $0.value.name.localizedCaseInsensitiveCompare($1.value.name) == .orderedAscending }, id: \.key) { id, driver in
                     LabeledContent(driver.name, value: AutomationAccess.shared.isGranted(id) ? "точная вкладка" : "по приложению")
                 }
             }

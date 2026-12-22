@@ -195,7 +195,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         menu.addItem(item("Установить хуки…", #selector(installHooks)))
         menu.addItem(item("Удалить хуки…", #selector(removeHooks)))
         // Строка на каждый терминал с точным определением вкладки: Ghostty всегда, остальные — пока запущены.
-        for (id, driver) in TerminalScripting.drivers.sorted(by: { $0.value.name < $1.value.name })
+        for (id, driver) in TerminalScripting.drivers.sorted(by: { $0.value.name.localizedCaseInsensitiveCompare($1.value.name) == .orderedAscending })
         where id == TerminalScripting.ghostty || TerminalScripting.isRunning(id) {
             let line = NSMenuItem(title: AutomationAccess.shared.isGranted(id)
                 ? "\(driver.name): точная вкладка определяется"
