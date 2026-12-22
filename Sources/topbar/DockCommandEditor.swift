@@ -49,7 +49,7 @@ struct DockCommandEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 16) {
-                        TextField("Название", text: $draftName).textFieldStyle(.roundedBorder).frame(width: 240)
+                        TextField("Название", text: $draftName).textFieldStyle(.roundedBorder).frame(maxWidth: 200)
                         Spacer()
                         colors(command)
                     }
@@ -58,7 +58,8 @@ struct DockCommandEditor: View {
                         .scrollContentBackground(.hidden)
                         .padding(6)
                         .frame(height: 52)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
                         .overlay(alignment: .topLeading) {
                             if draftCommand.isEmpty {
                                 Text("curl -s https://example.com/health").font(.system(size: 12, design: .monospaced))
@@ -83,7 +84,6 @@ struct DockCommandEditor: View {
                                 if isInRow { book.removeEntry(DockEntry.widget(.command(command)).id) } else { book.insert(.widget(.command(command))) }
                             }
                         }
-                        intervals(command).padding(.leading, 8)
                         Spacer()
                         if isConfirmingDelete {
                             Button("Отмена") { isConfirmingDelete = false }
@@ -92,6 +92,8 @@ struct DockCommandEditor: View {
                             Button("Удалить…") { isConfirmingDelete = true }
                         }
                     }
+                    // Срок — своей строкой: в правой части страницы рядом с кнопками он не помещается.
+                    intervals(command)
                     answer(commands.results[command.id]).id("answer")
                 }
             }
@@ -107,7 +109,7 @@ struct DockCommandEditor: View {
             ForEach(SystemDockProfiles.colors, id: \.self) { color in
                 Button { change(command) { $0.color = color } } label: {
                     Circle().fill(Color(tile: color)).frame(width: 18, height: 18)
-                        .overlay { if color == command.color { Circle().strokeBorder(.white, lineWidth: 2) } }
+                        .overlay { if color == command.color { Circle().strokeBorder(Color.primary, lineWidth: 2) } }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Цвет \(color)")
@@ -122,7 +124,7 @@ struct DockCommandEditor: View {
             ForEach(DockCommand.intervals, id: \.self) { seconds in
                 Button { change(command) { $0.interval = seconds } } label: {
                     Text(DockCommand.intervalName(seconds)).padding(.horizontal, 8).frame(height: 22)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(seconds == command.interval ? 0.2 : 0.06)))
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(seconds == command.interval ? 0.16 : 0.06)))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -147,7 +149,8 @@ struct DockCommandEditor: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.05)))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(nsColor: .controlBackgroundColor)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5))
         }
     }
 

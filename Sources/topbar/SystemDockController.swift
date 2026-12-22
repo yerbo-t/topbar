@@ -207,6 +207,17 @@ final class SystemDockController: ObservableObject {
         send()
     }
 
+    /// Порядок профилей на ряд не влияет: Dock не перезапускаем. Значок «Профиль» показывает их в новом порядке.
+    func moveProfile(_ id: String, onto target: String) {
+        guard id != target else { return }
+        readRow()
+        guard canEdit else { return }
+        startManaging()
+        book.moveProfile(id, onto: target)
+        save()
+        send()
+    }
+
     private func startManaging() {
         guard !isManaging else { return }
         isManaging = true

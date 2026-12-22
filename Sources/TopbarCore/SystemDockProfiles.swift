@@ -122,6 +122,12 @@ public struct SystemDockProfiles: Codable, Equatable, Sendable {
         profiles[index].name = name
     }
 
+    /// Поставить профиль на место другого. Номер ⌃⌥ идёт за местом; активный профиль не меняется.
+    public mutating func moveProfile(_ id: String, onto target: String) {
+        guard let from = profiles.firstIndex(where: { $0.id == id }), let to = profiles.firstIndex(where: { $0.id == target }) else { return }
+        profiles.insert(profiles.remove(at: from), at: to)
+    }
+
     // MARK: ряд активного профиля
 
     public func contains(_ id: String) -> Bool { active.entries.contains { $0.id == id } }

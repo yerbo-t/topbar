@@ -84,8 +84,11 @@ final class AppWindowController: NSObject, NSWindowDelegate {
             win.isMovableByWindowBackground = true
             win.isReleasedWhenClosed = false
             win.identifier = Dialog.hostId
-            win.appearance = NSAppearance(named: .darkAqua)
-            win.contentView = NSHostingView(rootView: AppWindowView(model: model))
+            // Содержимое заходит под полосу заголовка, а окно выше contentRect на эту полосу: вид растягивается на всё окно
+            // и размер окна не меняет, иначе снизу оставалась пустая полоса.
+            let host = NSHostingView(rootView: AppWindowView(model: model))
+            host.sizingOptions = []
+            win.contentView = host
             win.delegate = self
             win.center()
             window = win
@@ -146,20 +149,21 @@ struct AppWindowView: View {
     var body: some View {
         HStack(spacing: 0) {
             sidebar
-            Divider()
             VStack(alignment: .leading, spacing: 0) {
-                Text(model.section.title).font(.system(size: 20, weight: .bold))
-                    .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 8)
+                // Полоса заголовка окна прозрачна: заголовок страницы стоит в ней, на уровне «светофора».
+                Text(model.section.title).font(.system(size: 15, weight: .semibold))
+                    .frame(height: 52).padding(.horizontal, 20)
                 page.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(width: Self.width, height: Self.height)
-        .preferredColorScheme(.dark)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .ignoresSafeArea()
     }
 
+    /// Вставка с полупрозрачной подложкой, как в «Системных настройках».
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("topbar").font(.system(size: 20, weight: .bold)).padding(.horizontal, 12).padding(.bottom, 10)
             heading("Экран")
             row(.dock)
             row(.menuBar)
@@ -169,13 +173,17 @@ struct AppWindowView: View {
             row(.general)
             Spacer()
         }
-        .padding(.horizontal, 10).padding(.top, 38)
-        .frame(width: Self.sidebarWidth)
-        .background(Color.white.opacity(0.035))
+        .padding(.horizontal, 10).padding(.top, 36)
+        .frame(width: Self.sidebarWidth - 16)
+        .frame(maxHeight: .infinity)
+        .background(SidebarMaterial())
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 0.5))
+        .padding(8)
     }
 
     private func heading(_ text: String) -> some View {
-        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
             .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
     }
 
@@ -188,7 +196,7 @@ struct AppWindowView: View {
                 Spacer()
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8).fill(model.section == section ? Color.white.opacity(0.12) : .clear))
+            .background(RoundedRectangle(cornerRadius: 8).fill(model.section == section ? Color.primary.opacity(0.1) : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

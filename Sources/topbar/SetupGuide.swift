@@ -34,7 +34,7 @@ final class SetupGuideModel: ObservableObject {
         accessGranted = MenuBarItemsProvider.isTrusted
         launchAtLogin = SMAppService.mainApp.status == .enabled
         var rows: [TerminalState] = []
-        for (id, driver) in TerminalScripting.drivers.sorted(by: { $0.value.name < $1.value.name })
+        for (id, driver) in TerminalScripting.drivers.sorted(by: { $0.value.name.localizedCaseInsensitiveCompare($1.value.name) == .orderedAscending })
         where NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) != nil {
             let running = TerminalScripting.isRunning(id)
             if running { AutomationAccess.shared.refresh(id, ask: false) }
