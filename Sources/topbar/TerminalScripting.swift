@@ -91,12 +91,9 @@ enum TerminalScripting {
             name: "cmux",
             focusedScript: """
                 tell application id "com.cmuxterm.app"
-                    try
-                        return id of focused terminal of selected tab of front window
-                    on error number errorNumber
-                        if errorNumber is -1712 then error number errorNumber
-                        return "none"
-                    end try
+                    set focusedOne to focused terminal of selected tab of front window
+                    if focusedOne is missing value then return "none"
+                    return id of focusedOne
                 end tell
                 """,
             focusScript: { surface in """

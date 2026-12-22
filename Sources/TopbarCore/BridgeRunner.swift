@@ -3,8 +3,7 @@ import Foundation
 /// Логика моста: прочитать событие хука, передать ядру, при запросе разрешения дождаться решения.
 public enum BridgeRunner {
     static let claudeProcessNames: Set<String> = ["claude", "claude.exe"]
-    static let hintPrefixes = ["GHOSTTY_", "VSCODE_", "ITERM_", "WEZTERM_", "TERM_SESSION_ID", "TERM_PROGRAM_VERSION",
-                               TerminalTab.cmuxSurfaceHint]
+    static let hintPrefixes = ["GHOSTTY_", "VSCODE_", "ITERM_", "WEZTERM_", "TERM_SESSION_ID", "TERM_PROGRAM_VERSION"]
 
     /// Возвращает то, что нужно напечатать в stdout хука (JSON решения), либо nil — «без решения».
     /// Всё до получения «принято» укладывается в один общий срок `ackTimeout`.
@@ -15,7 +14,8 @@ public enum BridgeRunner {
         socketPath: String,
         ackTimeout: Double = 0.3,
         decisionTimeout: Double = 600,
-        makeRequestId: () -> String = { UUID().uuidString }
+        makeRequestId: () -> String = { UUID().uuidString },
+        isInsideCmux: (Int32) -> Bool = { ProcessProbe.ancestorPid(matching: { $0 == "cmux" }, from: $0) != nil }
     ) -> Data? {
         let deadline = Date().addingTimeInterval(ackTimeout)
         guard let decoded = try? JSONDecoder().decode(HookEvent.self, from: stdin) else { return nil }
@@ -31,12 +31,15 @@ public enum BridgeRunner {
         let unattended = environment["CLAUDE_CODE_SESSION_ATTENDED"] == "0"
             || (environment["CLAUDE_CODE_ENTRYPOINT"]?.hasPrefix("sdk") ?? false)
 
-        // Под tmux и screen `CMUX_SURFACE_ID` унаследован от терминала, где стартовал сервер: это чужая вкладка.
-        let multiplexed = environment["TMUX"] != nil || environment["STY"] != nil
-        let hints = environment
+        var hints = environment
             .filter { key, _ in hintPrefixes.contains { key.hasPrefix($0) } }
-            .filter { key, _ in !(multiplexed && key == TerminalTab.cmuxSurfaceHint) }
             .mapValues { String($0.prefix(200)) }
+        // `CMUX_SURFACE_ID` наследуется и тем, кто от вкладки отсоединился (tmux, zellij, dtach): берём его, только если cmux
+        // действительно среди предков процесса сессии, иначе переход и крест попали бы в чужую вкладку.
+        if let surface = environment[TerminalTab.cmuxSurfaceHint], claudePid > 0 || parentPid > 0,
+           isInsideCmux(claudePid > 0 ? claudePid : parentPid) {
+            hints[TerminalTab.cmuxSurfaceHint] = String(surface.prefix(200))
+        }
 
         let message = BridgeMessage(
             requestId: makeRequestId(),
