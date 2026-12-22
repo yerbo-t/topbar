@@ -14,7 +14,8 @@ public enum BridgeRunner {
         socketPath: String,
         ackTimeout: Double = 0.3,
         decisionTimeout: Double = 600,
-        makeRequestId: () -> String = { UUID().uuidString }
+        makeRequestId: () -> String = { UUID().uuidString },
+        isInCmuxPane: (Int32) -> Bool = { ProcessProbe.isInCmuxPane(pid: $0) }
     ) -> Data? {
         let deadline = Date().addingTimeInterval(ackTimeout)
         guard let decoded = try? JSONDecoder().decode(HookEvent.self, from: stdin) else { return nil }
@@ -30,9 +31,14 @@ public enum BridgeRunner {
         let unattended = environment["CLAUDE_CODE_SESSION_ATTENDED"] == "0"
             || (environment["CLAUDE_CODE_ENTRYPOINT"]?.hasPrefix("sdk") ?? false)
 
-        let hints = environment
+        var hints = environment
             .filter { key, _ in hintPrefixes.contains { key.hasPrefix($0) } }
             .mapValues { String($0.prefix(200)) }
+        // `CMUX_SURFACE_ID` наследуется и тем, кто от панели отсоединился или открыл свой терминал внутри неё: берём его,
+        // только если процесс сессии сидит прямо в панели, иначе переход и крест попали бы в чужую.
+        if let surface = environment[TerminalTab.cmuxSurfaceHint], isInCmuxPane(claudePid > 0 ? claudePid : parentPid) {
+            hints[TerminalTab.cmuxSurfaceHint] = String(surface.prefix(200))
+        }
 
         let message = BridgeMessage(
             requestId: makeRequestId(),

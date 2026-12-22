@@ -72,7 +72,8 @@ public struct SessionStore {
             s.hostApp = Self.hostName(term, bundleId: nil)
         }
         if let tty = msg.tty { s.tty = tty }
-        if !msg.hints.isEmpty, s.hints != msg.hints { s.hints = msg.hints }
+        // Пустые тоже берём: пропавший `CMUX_SURFACE_ID` значит, что прежняя панель уже не этой сессии.
+        if s.hints != msg.hints { s.hints = msg.hints }
         if let mode = ev.permissionMode { s.permissionMode = mode }
         if let path = ev.transcriptPath, !path.isEmpty { s.transcriptPath = path }
         s.lastEventAt = now

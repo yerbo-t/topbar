@@ -27,6 +27,15 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertEqual(effects, [.sessionBecameDone(sessionId: "s1")])
     }
 
+    func testVanishedSurfaceIdIsForgotten() {
+        var first = Fx.msg("SessionStart", source: "startup")
+        first.hints = ["CMUX_SURFACE_ID": "ABB01AAF-2A23-4F5E-A9CE-CAFDEEBF53AC"]
+        store.apply(first, now: now)
+        store.apply(Fx.msg("Stop"), now: now)
+        XCTAssertNil(TerminalTab.key(for: store.sessions["s1"]!, bundleId: TerminalHost.cmux),
+                     "панель, которой в новом событии нет, крест закрывать не должен")
+    }
+
     func testPermissionRequestOpensAndPostToolUseClosesIt() {
         store.apply(Fx.msg("UserPromptSubmit"), now: now)
         store.apply(Fx.msg("PreToolUse", tool: "Bash", input: Fx.bash("mkdir x")), now: now)

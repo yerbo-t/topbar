@@ -81,6 +81,7 @@ public struct Session: Equatable, Sendable {
             && branch == other.branch && status == other.status && currentAction == other.currentAction
             && hostApp == other.hostApp && hostBundleId == other.hostBundleId && tty == other.tty && permissionMode == other.permissionMode
             && unseenDone == other.unseenDone && name == other.name
+            && hints[TerminalTab.cmuxSurfaceHint] == other.hints[TerminalTab.cmuxSurfaceHint]
             && queue.map(\.requestId) == other.queue.map(\.requestId)
     }
 
