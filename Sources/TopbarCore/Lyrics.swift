@@ -29,7 +29,7 @@ public enum Lyrics: Equatable, Sendable {
         if record.instrumental == true { return .instrumental }
         let lines = parse(record.syncedLyrics ?? "")
         if !lines.isEmpty { return .synced(lines) }
-        let plain = (record.plainLyrics ?? "").split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let plain = (record.plainLyrics ?? "").split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
         return plain.contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ? .plain(plain) : nil
     }
 
@@ -47,7 +47,8 @@ public enum Lyrics: Equatable, Sendable {
     /// Разбор LRC: `[мм:сс.дд] строка`; на строке может стоять несколько времён, служебные метки пропускаются.
     public static func parse(_ lrc: String) -> [Line] {
         var lines: [Line] = []
-        for raw in lrc.split(separator: "\n") {
+        // «\r\n» для Swift один знак: делить по «\n» нельзя.
+        for raw in lrc.split(whereSeparator: \.isNewline) {
             var rest = Substring(raw)
             var times: [Double] = []
             while rest.hasPrefix("["), let end = rest.firstIndex(of: "]") {

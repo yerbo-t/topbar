@@ -503,11 +503,15 @@ final class IslandViewModel: ObservableObject {
     }
 
     /// Показания и команды нужны, только пока их вкладка на экране.
-    private func isShowing(_ wanted: IslandTab) -> Bool { presenter.mode == .list && tab == wanted && geometry != nil }
+    private func isShowing(_ wanted: IslandTab) -> Bool { isListShown && !showsLyrics && tab == wanted }
+
+    private var isListShown: Bool { presenter.mode == .list && geometry != nil }
+    /// Текст стоит на месте вкладок.
+    private var showsLyrics: Bool { isLyricsOpen && presenter.mediaActive }
 
     private func updateSampling() {
         // Запрос — только за тем, что сейчас на экране: свёрнутый остров в сеть не ходит.
-        if presenter.mode == .list, isLyricsOpen, Settings.allowsLyrics, presenter.mediaActive, let nowPlaying { lyrics.show(nowPlaying) }
+        if isListShown, showsLyrics, Settings.allowsLyrics, !MacStatsModel.isScreenOff, let nowPlaying { lyrics.show(nowPlaying) } else { lyrics.stop() }
         if isShowing(.mac) { mac.start { [weak self] in self?.isShowing(.mac) == true } }
         if isShowing(.widgets), widgetsTask == nil {
             widgetsTask = Task { [weak self] in

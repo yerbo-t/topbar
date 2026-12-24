@@ -8,15 +8,16 @@ struct LyricsView: View {
 
     var body: some View {
         if !Settings.allowsLyrics {
-            note("Чтобы найти текст, название песни и исполнитель уйдут в службу lrclib.net.", button: "Согласен") { model.allowLyrics() }
+            note("Чтобы найти текст, название песни, исполнитель и длительность уйдут в службу lrclib.net.", button: "Согласен") { model.allowLyrics() }
         } else {
             switch lyrics.state {
             case .loading: note("Ищу текст…")
             case .missing: note("Текста этой песни в lrclib.net нет.")
             case .failed(let reason): note(reason, button: "Повторить") { if let np = model.nowPlaying { lyrics.retry(np) } }
             case .found(.instrumental): note("Песня без слов.")
-            case .found(.plain(let lines)): scroll(lines.indices) { line(lines[$0], isCurrent: false, isPast: false) }
-            case .found(.synced(let lines)): synced(lines)
+            // `id`: у следующей песни прокрутка начинается заново.
+            case .found(.plain(let lines)): scroll(lines.indices) { line(lines[$0], isCurrent: false, isPast: false) }.id(lyrics.key)
+            case .found(.synced(let lines)): synced(lines).id(lyrics.key)
             }
         }
     }

@@ -12,7 +12,8 @@ final class LyricsModel: ObservableObject {
     }
 
     @Published private(set) var state = State.loading
-    private var key = ""
+    /// Какая песня сейчас в `state`.
+    private(set) var key = ""
     private var task: Task<Void, Never>?
     /// Уже найденное, пока приложение работает: обратно переключённый трек не грузится заново.
     private var cache: [String: State] = [:]
@@ -29,7 +30,8 @@ final class LyricsModel: ObservableObject {
 
     func show(_ track: NowPlaying) {
         let artist = track.artist ?? ""
-        let next = artist + "\n" + track.title
+        // Длительность в ключе: у другой версии песни время строк другое.
+        let next = artist + "\n" + track.title + "\n" + String(Int((track.duration ?? 0).rounded()))
         guard next != key else { return }
         key = next
         task?.cancel()
@@ -52,6 +54,12 @@ final class LyricsModel: ObservableObject {
         }
     }
 
+    /// Текст убрали с экрана: незаконченный поиск не продолжаем.
+    func stop() {
+        task?.cancel()
+        if state == .loading { key = "" }
+    }
+
     func retry(_ track: NowPlaying) {
         key = ""
         show(track)
@@ -60,10 +68,12 @@ final class LyricsModel: ObservableObject {
     private struct Busy: Error { var seconds: Double }
 
     private nonisolated static func find(title: String, artist: String, duration: Double?) async throws -> Lyrics? {
-        var exact = [("track_name", title), ("artist_name", artist)]
-        if let duration { exact.append(("duration", String(Int(duration.rounded())))) }
-        if let data = try await get("/api/get", exact) {
-            if let found = Lyrics.make(try JSONDecoder().decode(Lyrics.Record.self, from: data)) { return found }
+        // Без исполнителя и с длительностью вне часа служба точный запрос отвергает: сразу к поиску.
+        if !artist.isEmpty, duration.map({ (1...3600).contains($0) }) ?? true {
+            var exact = [("track_name", title), ("artist_name", artist)]
+            if let duration { exact.append(("duration", String(Int(duration.rounded())))) }
+            if let data = try await get("/api/get", exact),
+               let found = Lyrics.make(try JSONDecoder().decode(Lyrics.Record.self, from: data)) { return found }
         }
         var names = [artist]
         if Lyrics.firstArtist(artist) != artist { names.append(Lyrics.firstArtist(artist)) }
