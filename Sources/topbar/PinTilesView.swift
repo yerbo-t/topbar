@@ -26,6 +26,14 @@ struct PinTilesView: View {
             .foregroundStyle(Look.muted)
             .frame(height: m.pinsHeader)
             .accessibilityAddTraits(.isHeader)
+            // Нажатый значок не открылся: причина — сверху: под плитками её скрыла бы прокрутка вкладки.
+            if let message = icons.message {
+                Text(message)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color(red: 1, green: 0.7, blue: 0.25))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, m.messageGap)
+            }
             // Два столбца равной ширины; у нечётного последнего значка справа пусто.
             VStack(spacing: m.tileGap) {
                 ForEach(Array(stride(from: 0, to: pins.count, by: 2)), id: \.self) { index in
@@ -38,14 +46,6 @@ struct PinTilesView: View {
                 }
             }
             .padding(.top, m.pinsHeaderGap)
-            // Нажатый значок не открылся: причина — здесь же, под плитками.
-            if let message = icons.message {
-                Text(message)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color(red: 1, green: 0.7, blue: 0.25))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, m.messageGap)
-            }
         }
     }
 }

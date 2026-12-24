@@ -41,6 +41,12 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "keepsAwakeWithLidClosed") }
     }
 
+    /// Вкладка левой панели острова, выбранная владельцем (`IslandTab`); nil — ещё не выбирал.
+    static var islandTab: String? {
+        get { UserDefaults.standard.string(forKey: "islandTab") }
+        set { UserDefaults.standard.set(newValue, forKey: "islandTab") }
+    }
+
     /// Плеер («Сейчас играет») показывается на острове.
     static var playerEnabled: Bool {
         get { UserDefaults.standard.object(forKey: playerKey) as? Bool ?? true }

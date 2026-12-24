@@ -206,11 +206,11 @@ struct ListView: View {
         let m = IslandListLayout.self
         let layout = model.listLayout
         HStack(alignment: .top, spacing: m.gap) {
-            if layout.hasSide { SidePanelView(model: model, showsCollapse: !layout.hasList).riseIn(0) }
+            SidePanelView(model: model, showsCollapse: !layout.hasList).riseIn(0)
             if layout.hasList {
                 // Лимиты и шапка стоят над прокруткой: сводка и «Свернуть» видны всегда.
                 VStack(spacing: 0) {
-                    if let usage = model.usage { UsageRow(usage: usage) }
+                    if let usage = model.usage, !layout.limitsInPanel { UsageRow(usage: usage) }
                     header
                     if layout.scrolls {
                         ScrollView(.vertical, showsIndicators: false) { projects }
