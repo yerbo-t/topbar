@@ -22,8 +22,7 @@ struct PlayerView: View {
                 // Кнопка с краю поверх ряда: три кнопки плеера остаются по середине.
                 .overlay(alignment: .trailing) {
                     Button("Текст") { model.toggleLyrics() }
-                        .buttonStyle(QuietButtonStyle(compact: true))
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(model.isLyricsOpen ? 0.7 : 0), lineWidth: 1))
+                        .buttonStyle(QuietButtonStyle(compact: true, isOn: model.isLyricsOpen))
                         .accessibilityAddTraits(model.isLyricsOpen ? .isSelected : [])
                         .help(model.isLyricsOpen ? "Убрать текст песни" : "Показать текст песни")
                 }
