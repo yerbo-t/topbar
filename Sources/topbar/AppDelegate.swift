@@ -91,6 +91,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observers.append(ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.hub.tickNow(); self?.panel.layout() }
         })
+        // Под замком и при погасшем экране остров не читает и не грузит; вернулся экран — догоняем, не дожидаясь событий.
+        let screenReturned: @Sendable (Notification) -> Void = { [weak self] _ in
+            // Система ещё секунду считает экран запертым.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { self?.model.recomputeLayout() } }
+        }
+        observers.append(ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main, using: screenReturned))
+        observers.append(DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main, using: screenReturned))
 
         // Первый запуск: спросить согласие на сообщение автору, затем показать окно настройки (оно же объясняет, как пользоваться).
         // Дальше окно само открывается только пока не стоят хуки: без них остров ничего не видит.
