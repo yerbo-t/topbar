@@ -7,6 +7,10 @@ final class LyricsTests: XCTestCase {
         XCTAssertEqual(lines, [.init(time: 1.5, text: "раз"), .init(time: 10, text: ""), .init(time: 62, text: "два")])
     }
 
+    func testImpossibleTimesFromTheServiceAreSkipped() {
+        XCTAssertEqual(Lyrics.parse("[999999999999999999:00.00] а\n[00:inf] б\n[00:nan] в\n[-1:00.00] г"), [])
+    }
+
     func testRepeatedLineHasSeveralTimes() {
         XCTAssertEqual(Lyrics.parse("[00:30.00][00:05.00] припев").map(\.time), [5, 30])
     }

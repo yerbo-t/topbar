@@ -52,7 +52,9 @@ public enum Lyrics: Equatable, Sendable {
             var times: [Double] = []
             while rest.hasPrefix("["), let end = rest.firstIndex(of: "]") {
                 let parts = rest[rest.index(after: rest.startIndex)..<end].split(separator: ":")
-                guard parts.count == 2, let minutes = Int(parts[0]), let seconds = Double(parts[1]) else { break }
+                // Текст чужой: без границ огромное число минут роняло бы приложение.
+                guard parts.count == 2, let minutes = Int(parts[0]), (0..<1000).contains(minutes),
+                      let seconds = Double(parts[1]), (0..<60).contains(seconds) else { break }
                 times.append(Double(minutes * 60) + seconds)
                 rest = rest[rest.index(after: end)...]
             }
