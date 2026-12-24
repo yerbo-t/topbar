@@ -23,6 +23,9 @@ final class ClipboardModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: 700_000_000)
                 guard let self, !Task.isCancelled else { return }
                 guard self.pasteboard.changeCount != seen else { continue }
+                // Пометку «не сохранять» могут дописать следом за текстом: читаем чуть погодя.
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                guard !Task.isCancelled else { return }
                 seen = self.pasteboard.changeCount
                 self.take()
             }
@@ -43,9 +46,13 @@ final class ClipboardModel: ObservableObject {
     func clear() { history.clear() }
 
     private func take() {
+        let count = pasteboard.changeCount
         // Пометки читаются раньше текста: секретное не берём в руки вовсе.
-        guard !ClipboardHistory.isSecret(types: (pasteboard.types ?? []).map(\.rawValue)),
-              let text = pasteboard.string(forType: .string) else { return }
+        guard !isSecret, let text = pasteboard.string(forType: .string) else { return }
+        // Пока читали, в буфер могли положить пароль: такой текст не берём, следующий такт разберётся с новым.
+        guard pasteboard.changeCount == count, !isSecret else { return }
         history.add(text, time: Date().timeIntervalSince1970)
     }
+
+    private var isSecret: Bool { ClipboardHistory.isSecret(types: (pasteboard.types ?? []).map(\.rawValue)) }
 }
