@@ -19,6 +19,13 @@ struct PlayerView: View {
                     control("forward.fill", size: 15, label: "Следующий") { model.mediaNext() }
                     Spacer(minLength: 0)
                 }
+                // Кнопка с краю поверх ряда: три кнопки плеера остаются по середине.
+                .overlay(alignment: .trailing) {
+                    Button("Текст") { model.toggleLyrics() }
+                        .buttonStyle(QuietButtonStyle(compact: true, isOn: model.isLyricsOpen))
+                        .accessibilityAddTraits(model.isLyricsOpen ? .isSelected : [])
+                        .help(model.isLyricsOpen ? "Убрать текст песни" : "Показать текст песни")
+                }
                 .padding(.top, 8)
             }
             .frame(height: IslandListLayout.playerHeight, alignment: .top)

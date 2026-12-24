@@ -10,9 +10,9 @@ final class DockCommands: ObservableObject {
     private var lastRun: [String: Double] = [:]
 
     /// Запустить те, чей срок подошёл. Вызывается с часами topbar и после записи ряда.
-    func refresh(_ commands: [DockCommand]) {
+    func refresh(_ commands: [DockCommand], slack: Double = 15) {
         let now = Date().timeIntervalSince1970
-        for command in commands where command.isDue(lastRun: lastRun[command.id], now: now) { run(command) }
+        for command in commands where command.isDue(lastRun: lastRun[command.id], now: now, slack: slack) { run(command) }
     }
 
     /// Запустить сейчас. Пока прежний запуск идёт, новый не начинается.

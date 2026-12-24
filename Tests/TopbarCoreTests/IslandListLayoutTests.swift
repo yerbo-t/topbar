@@ -14,34 +14,22 @@ final class IslandListLayoutTests: XCTestCase {
         return ProjectGroup.make(sessions)
     }
 
-    private func layout(_ groups: [ProjectGroup], player: Bool = true, pins: Int = 6, message: CGFloat = 0, usage: Int = 0) -> IslandListLayout {
-        IslandListLayout.make(groups: groups, hasPlayer: player, pinCount: pins, messageHeight: message, usageMeters: usage,
-                              notchHeight: 32, screenHeight: 982)
+    private func layout(_ groups: [ProjectGroup], player: Bool = true, usage: Int = 0, screen: CGFloat = 982) -> IslandListLayout {
+        IslandListLayout.make(groups: groups, hasPlayer: player, usageMeters: usage, notchHeight: 32, screenHeight: screen)
     }
 
     func testFullIslandIs880Wide() {
-        // 3 крупные + 3 однострочные в шести проектах: 36 + 162 + 108 + 5 × 4 = 326; панель 28 + 135 + 29 + 160 = 352 выше.
+        // Панель: 28 + 135 + 44 + 270 под вкладку; список 326 ниже.
         let result = layout(groups(large: 3, compact: 3))
         XCTAssertEqual(result.width, 880)
-        XCTAssertEqual(result.height, 366)
+        XCTAssertEqual(result.height, 491)
+        XCTAssertEqual(result.tabHeight, 270)
         XCTAssertFalse(result.scrolls)
     }
 
-    func testListTallerThanPanelSetsHeight() {
-        // 3 крупные + 5 однострочных в восьми проектах: 36 + 162 + 180 + 7 × 4 = 406.
-        XCTAssertEqual(layout(groups(large: 3, compact: 5)).height, 420)
-    }
-
     func testSessionsOfOneProjectHaveNoGapBetweenThem() {
-        // Те же восемь строк в четырёх проектах: промежутков три, а не семь.
+        // Восемь строк в четырёх проектах: промежутков три, а не семь.
         XCTAssertEqual(layout(groups(large: 3, compact: 5, perProject: 2)).listContent, 390)
-    }
-
-    func testWithoutPlayerAndPinsThereIsNoSidePanel() {
-        let result = layout(groups(large: 1, compact: 2), player: false, pins: 0)
-        XCTAssertFalse(result.hasSide)
-        XCTAssertEqual(result.width, 572)
-        XCTAssertEqual(result.height, 184, "6 + (36 + 54 + 72 + 2 × 4) + 8")
     }
 
     func testManySessionsStopAtSixtyPercentOfScreenAndScroll() {
@@ -49,43 +37,48 @@ final class IslandListLayoutTests: XCTestCase {
         XCTAssertEqual(result.height, 557, "вместе с вырезом 32 — 589, 60% от 982")
         XCTAssertTrue(result.scrolls)
         XCTAssertEqual(result.listViewport, 543)
+        XCTAssertEqual(result.tabHeight, 336, "вкладка занимает всё, что осталось рядом с длинным списком")
     }
 
-    func testMusicWithoutSessionsIsPanelAloneWithCollapseRow() {
-        let result = layout([], player: true, pins: 0)
+    func testPanelStaysWithoutMusic() {
+        let result = layout(groups(large: 1, compact: 2), player: false)
+        XCTAssertEqual(result.width, 880)
+        XCTAssertEqual(result.height, 356, "6 + (28 + 44 + 270) + 8")
+    }
+
+    func testWithoutSessionsThePanelIsAloneWithCollapseRow() {
+        let result = layout([], player: true)
         XCTAssertFalse(result.hasList)
         XCTAssertEqual(result.width, 312)
-        XCTAssertEqual(result.height, 211, "6 + (28 + 135 + 34) + 8")
+        XCTAssertEqual(result.height, 525, "6 + (28 + 135 + 44 + 34 + 270) + 8")
+        XCTAssertEqual(layout([], player: false).height, 390)
     }
 
-    func testWithNothingToListThePanelStaysForItsButtons() {
-        let result = layout([], player: false, pins: 0)
-        XCTAssertTrue(result.hasSide, "остров без сессий и музыки держит режим «не спать»: выключить его больше негде")
-        XCTAssertEqual(result.width, 312)
-        XCTAssertEqual(result.height, 76, "6 + (28 + 34) + 8")
-    }
-
-    func testPinMessageAddsItsHeightUnderTiles() {
-        let plain = layout(groups(large: 0, compact: 1), player: false, pins: 4)
-        let noted = layout(groups(large: 0, compact: 1), player: false, pins: 4, message: 30)
-        XCTAssertEqual(plain.height, 156, "6 + (28 + 20 + 8 + 86) + 8; два ряда плиток: 40 + 6 + 40")
-        XCTAssertEqual(noted.height - plain.height, 38)
-    }
-
-    func testClaudeLimitsAreOneRowOnTopOfTheList() {
+    func testWithMusicClaudeLimitsStandUnderThePlayer() {
         let plain = layout(groups(large: 3, compact: 5))
         let limited = layout(groups(large: 3, compact: 5), usage: 2)
+        XCTAssertTrue(limited.limitsInPanel)
+        XCTAssertEqual(limited.listContent, plain.listContent, "над списком строки лимитов нет")
+        XCTAssertEqual(limited.tabHeight, 267, "17 + 52 под лимиты, вкладке остаётся 543 − 276")
+    }
+
+    func testWithoutMusicClaudeLimitsAreOneRowOnTopOfTheList() {
+        let plain = layout(groups(large: 3, compact: 5), player: false)
+        let limited = layout(groups(large: 3, compact: 5), player: false, usage: 2)
+        XCTAssertFalse(limited.limitsInPanel)
         XCTAssertEqual(limited.listContent - plain.listContent, 30)
-        XCTAssertEqual(limited.height - plain.height, 30)
     }
 
-    func testWithoutSessionsClaudeLimitsStackInThePanel() {
-        let plain = layout([], player: true, pins: 0)
-        XCTAssertEqual(layout([], player: true, pins: 0, usage: 2).height - plain.height, 52, "две строки по 22 и отступ 8")
-        XCTAssertEqual(layout([], player: true, pins: 0, usage: 1).height - plain.height, 30)
+    func testWithoutSessionsAndMusicClaudeLimitsStackInThePanel() {
+        let result = layout([], player: false, usage: 2)
+        XCTAssertTrue(result.limitsInPanel)
+        XCTAssertEqual(result.height - layout([], player: false).height, 52, "две строки по 22 и отступ 8")
     }
 
-    func testOddPinCountTakesAnExtraRow() {
-        XCTAssertEqual(layout([], player: false, pins: 5).height - layout([], player: false, pins: 4).height, 46)
+    func testOnASmallScreenTheTabShrinksSoTheIslandFitsSixtyPercent() {
+        let result = layout(groups(large: 3, compact: 5), usage: 2, screen: 665)
+        XCTAssertEqual(result.tabHeight, 77)
+        XCTAssertEqual(result.height + 32, 399)
+        XCTAssertEqual(layout([], player: true, usage: 2, screen: 665).height + 32, 399)
     }
 }

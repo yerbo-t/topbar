@@ -41,6 +41,24 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "keepsAwakeWithLidClosed") }
     }
 
+    /// Вести историю буфера обмена для вкладки «Буфер».
+    static var keepsClipboard: Bool {
+        get { UserDefaults.standard.bool(forKey: "keepsClipboard") }
+        set { UserDefaults.standard.set(newValue, forKey: "keepsClipboard") }
+    }
+
+    /// Владелец согласился отправлять название и исполнителя в lrclib.net за текстом песни.
+    static var allowsLyrics: Bool {
+        get { UserDefaults.standard.bool(forKey: "allowsLyrics") }
+        set { UserDefaults.standard.set(newValue, forKey: "allowsLyrics") }
+    }
+
+    /// Вкладка левой панели острова, выбранная владельцем (`IslandTab`); nil — ещё не выбирал.
+    static var islandTab: String? {
+        get { UserDefaults.standard.string(forKey: "islandTab") }
+        set { UserDefaults.standard.set(newValue, forKey: "islandTab") }
+    }
+
     /// Плеер («Сейчас играет») показывается на острове.
     static var playerEnabled: Bool {
         get { UserDefaults.standard.object(forKey: playerKey) as? Bool ?? true }

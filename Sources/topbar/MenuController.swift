@@ -22,6 +22,7 @@ final class MenuController: NSObject, NSMenuDelegate {
     var iconModel: MenuBarListModel { list.model }
     /// Владелец включил или выключил плеер в меню.
     var onPlayerToggle: ((Bool) -> Void)?
+    var onClipboardToggle: ((Bool) -> Void)?
     /// Обновления (nil — не настроены в этой сборке).
     var updater: AppUpdater? {
         didSet {

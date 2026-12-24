@@ -61,15 +61,17 @@ final class IslandViewModel: ObservableObject {
     /// Лимиты Claude для верхнего ряда раскрытого острова (nil — не подключены или окна уже обнулились).
     private(set) var usage: ClaudeUsage?
     private var usageTask: Task<Void, Never>?
-    var icons: MenuBarListModel? {
-        didSet {
-            iconsObserver = icons?.objectWillChange.sink { [weak self] _ in
-                // Изменение приходит до того, как значения обновились: пересчёт — на следующем обороте.
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.iconsChanged() } }
-            }
-        }
-    }
-    private var iconsObserver: AnyCancellable?
+    var icons: MenuBarListModel?
+    /// Показания вкладки «Mac».
+    let mac = MacStatsModel()
+    /// История для вкладки «Буфер».
+    let clipboard = ClipboardModel()
+    /// Текст играющей песни; открыт ли он, помнится до выхода из приложения.
+    let lyrics = LyricsModel()
+    private(set) var isLyricsOpen = false
+    /// Свои виджеты для вкладки «Виджеты».
+    weak var dock: SystemDockController?
+    private var widgetsTask: Task<Void, Never>?
 
     let hub: SessionHub
     let system: SystemState
@@ -269,26 +271,19 @@ final class IslandViewModel: ObservableObject {
 
     /// Раскрытый список: сессии по проектам и размеры панели. Считаются вместе с размером окна.
     private(set) var groups: [ProjectGroup] = []
-    private(set) var listLayout = IslandListLayout.make(groups: [], hasPlayer: false, pinCount: 0, notchHeight: 32, screenHeight: 900)
+    private(set) var listLayout = IslandListLayout.make(groups: [], hasPlayer: false, notchHeight: 32, screenHeight: 900)
 
     /// Пересчитать размеры; зовётся после каждого изменения состояния и смены экрана.
     func recomputeLayout() {
         ears = computeEars()
         groups = ProjectGroup.make(presenter.sessions)
-        listLayout = IslandListLayout.make(groups: groups, hasPlayer: presenter.mediaActive, pinCount: icons?.pinnedRow.count ?? 0,
-                                           messageHeight: pinMessageHeight, usageMeters: [usage?.fiveHour, usage?.sevenDay].compactMap { $0 }.count,
+        listLayout = IslandListLayout.make(groups: groups, hasPlayer: presenter.mediaActive,
+                                           usageMeters: [usage?.fiveHour, usage?.sevenDay].compactMap { $0 }.count,
                                            notchHeight: geometry?.notchHeight ?? 32,
                                            screenHeight: geometry?.screen.frame.height ?? 900)
         size = computeSize()
-    }
-
-    /// Высота строки «значок не открылся» под плитками: текст в ширину панели без полей.
-    private var pinMessageHeight: CGFloat {
-        guard let message = icons?.message else { return 0 }
-        let width = IslandListLayout.sideWidth - 2 * IslandListLayout.sidePad
-        let box = (message as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin],
-                                                     attributes: [.font: NSFont.systemFont(ofSize: 11)])
-        return ceil(box.height)
+        // Здесь, а не только при смене режима: вырез может пропасть и вернуться под раскрытым списком.
+        updateSampling()
     }
 
     private func computeEars() -> EarLayout {
@@ -495,17 +490,67 @@ final class IslandViewModel: ObservableObject {
 
     // MARK: закреплённые значки
 
-    var pinnedRowCount: Int { icons?.pinnedRow.count ?? 0 }
+    // MARK: вкладки левой панели
 
-    /// Значки или закреплённое поменялись. Плитки и строка под ними обновляют себя сами (они следят за значками); остров
-    /// пересобирается, только если сменил размер (плиток стало больше или меньше рядов, появилась или ушла строка причины).
-    private func iconsChanged() {
-        guard presenter.mode == .list else { return }
-        let before = size
-        recomputeLayout()
-        guard size != before else { return }
-        withAnimation(Look.reduceMotion ? nil : .easeOut(duration: 0.15)) { objectWillChange.send() }
-        onLayoutChange?()
+    var tab: IslandTab {
+        IslandTab.resolve(stored: Settings.islandTab, hasPins: Settings.showsPinnedRow && !(icons?.prefs.pinned.isEmpty ?? true))
+    }
+
+    func select(_ tab: IslandTab) {
+        Settings.islandTab = tab.rawValue
+        objectWillChange.send()
+        updateSampling()
+    }
+
+    /// Показания и команды нужны, только пока их вкладка на экране.
+    private func isShowing(_ wanted: IslandTab) -> Bool { isListShown && !showsLyrics && tab == wanted }
+
+    private var isListShown: Bool { presenter.mode == .list && geometry != nil }
+    /// Текст стоит на месте вкладок.
+    private var showsLyrics: Bool { isLyricsOpen && presenter.mediaActive }
+
+    private func updateSampling() {
+        // Запрос — только за тем, что сейчас на экране: свёрнутый остров в сеть не ходит.
+        if isListShown, showsLyrics, Settings.allowsLyrics, !MacStatsModel.isScreenOff, let nowPlaying { lyrics.show(nowPlaying) } else { lyrics.stop() }
+        if isShowing(.mac) { mac.start { [weak self] in self?.isShowing(.mac) == true } }
+        if isShowing(.widgets), widgetsTask == nil {
+            widgetsTask = Task { [weak self] in
+                while self?.isShowing(.widgets) == true {
+                    if !MacStatsModel.isScreenOff { self?.dock?.refreshIslandCommands() }
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                }
+                self?.widgetsTask = nil
+            }
+        }
+    }
+
+    func toggleLyrics() {
+        isLyricsOpen.toggle()
+        objectWillChange.send()
+        updateSampling()
+    }
+
+    func allowLyrics() {
+        Settings.allowsLyrics = true
+        objectWillChange.send()
+        updateSampling()
+    }
+
+    func setClipboardEnabled(_ on: Bool) {
+        Settings.keepsClipboard = on
+        if on { clipboard.start() } else { clipboard.stop() }
+        objectWillChange.send()
+    }
+
+    func startClipboardIfEnabled() {
+        if Settings.keepsClipboard { clipboard.start() }
+    }
+
+    /// Открыть свой виджет в окне программы; пустой номер — просто вкладка «Свои».
+    func editWidget(_ id: String) {
+        collapse()
+        dock?.focus = .command(id)
+        dock?.onShowWindow?()
     }
 
     /// Нажать закреплённый значок (спрятанный сворачиванием — после возврата значков).

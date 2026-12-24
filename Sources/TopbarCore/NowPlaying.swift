@@ -64,6 +64,9 @@ public enum NowPlayingMessage: Equatable, Sendable {
     case nothing(ArtworkUpdate)       // ничего не играет
     case failure(String)              // помощник не смог (Apple закрыла приём)
 
+    /// Секунды приходят от чужого плеера: огромное число роняет перевод в целое.
+    private static let longest = 10_000_000.0
+
     public static func parse(_ line: String) -> NowPlayingMessage? {
         guard let data = line.data(using: .utf8),
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
@@ -83,8 +86,8 @@ public enum NowPlayingMessage: Equatable, Sendable {
             artist: (object["artist"] as? String).flatMap { $0.isEmpty ? nil : $0 },
             album: (object["album"] as? String).flatMap { $0.isEmpty ? nil : $0 },
             playing: object["playing"] as? Bool ?? false,
-            duration: (object["duration"] as? Double).flatMap { $0 > 0 ? $0 : nil },
-            elapsed: object["elapsed"] as? Double,
+            duration: (object["duration"] as? Double).flatMap { $0 > 0 && $0 < longest ? $0 : nil },
+            elapsed: (object["elapsed"] as? Double).flatMap { abs($0) < longest ? $0 : nil },
             rate: object["rate"] as? Double ?? 1,
             timestamp: (object["timestamp"] as? Double).map { Date(timeIntervalSince1970: $0) },
             pid: object["pid"] as? Int)

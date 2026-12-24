@@ -27,6 +27,12 @@ final class NowPlayingTests: XCTestCase {
         XCTAssertNil(NowPlayingMessage.parse(#"{"playing":true}"#), "без названия — не состояние")
     }
 
+    func testImpossibleSecondsFromPlayerAreDropped() {
+        guard case let .state(np, _)? = NowPlayingMessage.parse(#"{"title":"T","playing":true,"duration":1e300,"elapsed":1e300}"#) else { return XCTFail() }
+        XCTAssertNil(np.duration)
+        XCTAssertNil(np.elapsed)
+    }
+
     func testPositionAdvancesWhilePlayingOnly() {
         let t0 = Date(timeIntervalSince1970: 1000)
         let playing = NowPlaying(title: "T", playing: true, duration: 100, elapsed: 10, rate: 1, timestamp: t0)
