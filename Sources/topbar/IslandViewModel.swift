@@ -274,6 +274,8 @@ final class IslandViewModel: ObservableObject {
                                            notchHeight: geometry?.notchHeight ?? 32,
                                            screenHeight: geometry?.screen.frame.height ?? 900)
         size = computeSize()
+        // Здесь, а не только при смене режима: вырез может пропасть и вернуться под раскрытым списком.
+        updateSampling()
     }
 
     private func computeEars() -> EarLayout {
@@ -610,7 +612,6 @@ final class IslandViewModel: ObservableObject {
             ask = AskDraft(requestId: next.currentCardId)
         }
         recomputeLayout()
-        updateSampling()
         if CommandLine.arguments.contains("--debug") {
             FileHandle.standardError.write(Data("[island] mode=\(next.mode) summary=\"\(next.summaryText)\" sessions=\(next.sessions.map { "\($0.project):\($0.status):\($0.hostApp ?? "-")" })\n".utf8))
         }

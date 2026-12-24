@@ -141,6 +141,8 @@ final class MacStatsModel: ObservableObject {
         let pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: "/bin/ps")
         process.arguments = ["-A", "-o", "pcpu=,comm="]
+        // Запущенному из Finder приложению язык не передан, и `ps` калечит русские пути.
+        process.environment = ["LC_ALL": "en_US.UTF-8"]
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return nil }
