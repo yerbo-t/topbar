@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.icons = menu.iconModel
         model.onEditPins = { [weak self] in self?.menu.showIconSettings() }
         menu.onPlayerToggle = { [weak self] on in self?.model.setPlayerEnabled(on) }
+        menu.onClipboardToggle = { [weak self] on in self?.model.setClipboardEnabled(on) }
         menu.updater = updater
         menu.telemetry = telemetry
 
@@ -38,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         model.startPlayerIfEnabled()
         model.startKeepingAwakeIfEnabled()
+        model.startClipboardIfEnabled()
         // Пробный показ: настоящий Dock не трогается, ряд берётся из переданного файла настроек Dock.
         if let i = CommandLine.arguments.firstIndex(of: "--debug-dock-preview"), i + 1 < CommandLine.arguments.count {
             dock = SystemDockController(island: model, preview: NSDictionary(contentsOfFile: CommandLine.arguments[i + 1]) as? [String: Any] ?? [:])
@@ -46,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             dock = SystemDockController(island: model)
         }
         dock.start()
+        model.dock = dock
         menu.dock = dock
         if let i = CommandLine.arguments.firstIndex(of: "--debug-open-window"), i + 1 < CommandLine.arguments.count {
             let section = AppSection(rawValue: CommandLine.arguments[i + 1])

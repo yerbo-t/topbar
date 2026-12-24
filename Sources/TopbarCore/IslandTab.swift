@@ -1,11 +1,13 @@
 /// Вкладка левой панели раскрытого острова.
 public enum IslandTab: String, CaseIterable, Sendable {
-    case icons, mac
+    case icons, mac, clipboard, widgets
 
     public var title: String {
         switch self {
         case .icons: return "Значки"
         case .mac: return "Mac"
+        case .clipboard: return "Буфер"
+        case .widgets: return "Виджеты"
         }
     }
 

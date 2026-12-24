@@ -175,6 +175,22 @@ final class SystemDockController: ObservableObject {
 
     // MARK: свои виджеты
 
+    var islandCommands: [DockCommand] { book.commands.filter(\.showsOnIsland) }
+
+    /// Пока открыта вкладка «Виджеты»: запустить то, чему подошёл срок, стоит оно в Dock или нет.
+    func refreshIslandCommands() { commands.refresh(islandCommands) }
+
+    /// Отметка на ряд не влияет: Dock не перезапускаем.
+    func setShowsOnIsland(_ id: String, _ isShown: Bool) {
+        readRow()
+        guard canEdit, var command = book.commands.first(where: { $0.id == id }) else { return }
+        startManaging()
+        command.showsOnIsland = isShown
+        book.update(command)
+        save()
+        send()
+    }
+
     /// Новый свой виджет сразу встаёт в ряд; возвращается его номер.
     func addCommand() -> String {
         let id = UUID().uuidString

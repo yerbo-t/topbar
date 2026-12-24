@@ -45,6 +45,8 @@ struct SidePanelView: View {
                 Button { model.select(tab) } label: {
                     Text(tab.title)
                         .font(.system(size: 11.5, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .foregroundStyle(selected ? Color.white : Look.muted)
                         .frame(maxWidth: .infinity)
                         .frame(height: 22)
@@ -70,6 +72,12 @@ struct SidePanelView: View {
                 }
             case .mac:
                 MacTabView(stats: model.mac)
+            case .clipboard:
+                ClipboardTabView(clipboard: model.clipboard) { model.setClipboardEnabled(true) }
+            case .widgets:
+                if let dock = model.dock {
+                    WidgetsTabView(dock: dock, commands: dock.commands) { model.editWidget($0) }
+                }
             }
         }
     }

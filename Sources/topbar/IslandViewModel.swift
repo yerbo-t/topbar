@@ -64,6 +64,11 @@ final class IslandViewModel: ObservableObject {
     var icons: MenuBarListModel?
     /// Показания вкладки «Mac».
     let mac = MacStatsModel()
+    /// История для вкладки «Буфер».
+    let clipboard = ClipboardModel()
+    /// Свои виджеты для вкладки «Виджеты».
+    weak var dock: SystemDockController?
+    private var widgetsTask: Task<Void, Never>?
 
     let hub: SessionHub
     let system: SystemState
@@ -494,12 +499,37 @@ final class IslandViewModel: ObservableObject {
         updateSampling()
     }
 
+    /// Показания и команды нужны, только пока их вкладка на экране.
+    private func isShowing(_ wanted: IslandTab) -> Bool { presenter.mode == .list && tab == wanted && geometry != nil }
+
     private func updateSampling() {
-        let isWanted: @MainActor () -> Bool = { [weak self] in
-            guard let self else { return false }
-            return self.presenter.mode == .list && self.tab == .mac && self.geometry != nil
+        if isShowing(.mac) { mac.start { [weak self] in self?.isShowing(.mac) == true } }
+        if isShowing(.widgets), widgetsTask == nil {
+            widgetsTask = Task { [weak self] in
+                while self?.isShowing(.widgets) == true {
+                    if !MacStatsModel.isScreenOff { self?.dock?.refreshIslandCommands() }
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                }
+                self?.widgetsTask = nil
+            }
         }
-        if isWanted() { mac.start(while: isWanted) }
+    }
+
+    func setClipboardEnabled(_ on: Bool) {
+        Settings.keepsClipboard = on
+        if on { clipboard.start() } else { clipboard.stop() }
+        objectWillChange.send()
+    }
+
+    func startClipboardIfEnabled() {
+        if Settings.keepsClipboard { clipboard.start() }
+    }
+
+    /// Открыть свой виджет в окне программы; пустой номер — просто вкладка «Свои».
+    func editWidget(_ id: String) {
+        collapse()
+        dock?.focus = .command(id)
+        dock?.onShowWindow?()
     }
 
     /// Нажать закреплённый значок (спрятанный сворачиванием — после возврата значков).

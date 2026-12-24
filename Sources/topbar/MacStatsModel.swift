@@ -58,7 +58,7 @@ final class MacStatsModel: ObservableObject {
         }
     }
 
-    private static var isScreenOff: Bool {
+    static var isScreenOff: Bool {
         CGDisplayIsAsleep(CGMainDisplayID()) != 0
             || (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
     }

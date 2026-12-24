@@ -92,6 +92,8 @@ struct DockCommandEditor: View {
                             Button("Удалить…") { isConfirmingDelete = true }
                         }
                     }
+                    Toggle("Показывать на острове", isOn: Binding(get: { command.showsOnIsland }, set: { dock.setShowsOnIsland(command.id, $0) }))
+                        .toggleStyle(.checkbox)
                     // Срок — своей строкой: в правой части страницы рядом с кнопками он не помещается.
                     intervals(command)
                     answer(commands.results[command.id]).id("answer")

@@ -22,6 +22,7 @@ final class MenuController: NSObject, NSMenuDelegate {
     var iconModel: MenuBarListModel { list.model }
     /// Владелец включил или выключил плеер в меню.
     var onPlayerToggle: ((Bool) -> Void)?
+    var onClipboardToggle: ((Bool) -> Void)?
     /// Обновления (nil — не настроены в этой сборке).
     var updater: AppUpdater? {
         didSet {
@@ -268,6 +269,7 @@ final class MenuController: NSObject, NSMenuDelegate {
     @objc func removeHooks() { hooks.remove() }
     @objc func toggleSound() { Settings.soundEnabled.toggle() }
     @objc func togglePlayer() { onPlayerToggle?(!Settings.playerEnabled) }
+    @objc func toggleClipboard() { onClipboardToggle?(!Settings.keepsClipboard) }
     @objc func openSetupGuide() { showSetupGuide() }
     @objc func checkForUpdates() { updater?.checkForUpdates() }
     @objc func toggleShare() { guard let t = telemetry else { return }; t.setEnabled(!t.isEnabled) }

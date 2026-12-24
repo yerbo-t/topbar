@@ -41,6 +41,12 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "keepsAwakeWithLidClosed") }
     }
 
+    /// Вести историю буфера обмена для вкладки «Буфер».
+    static var keepsClipboard: Bool {
+        get { UserDefaults.standard.bool(forKey: "keepsClipboard") }
+        set { UserDefaults.standard.set(newValue, forKey: "keepsClipboard") }
+    }
+
     /// Вкладка левой панели острова, выбранная владельцем (`IslandTab`); nil — ещё не выбирал.
     static var islandTab: String? {
         get { UserDefaults.standard.string(forKey: "islandTab") }

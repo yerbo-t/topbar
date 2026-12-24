@@ -63,8 +63,9 @@ struct IslandPage: View {
                 toggle("Плеер: что играет и кнопки", Settings.playerEnabled) { window.menu.togglePlayer() }
                 toggle("Звук, когда сессия Claude закончила", Settings.soundEnabled) { window.menu.toggleSound() }
                 toggle("Закреплённые значки на острове", Settings.showsPinnedRow) { icons.setShowsPinnedRow(!Settings.showsPinnedRow) }
+                toggle("История буфера обмена на острове", Settings.keepsClipboard) { window.menu.toggleClipboard() }
             } footer: {
-                Text("Остров показывает сессии Claude Code в вырезе экрана. Какие значки закреплены, выбирается булавкой в разделе «Значки сверху».")
+                Text("Остров показывает сессии Claude Code в вырезе экрана. Какие значки закреплены, выбирается булавкой в разделе «Значки сверху». История буфера — последние 20 текстов, только в памяти; помеченное менеджерами паролей не берётся.")
                     .foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
