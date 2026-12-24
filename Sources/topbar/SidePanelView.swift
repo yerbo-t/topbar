@@ -18,10 +18,17 @@ struct SidePanelView: View {
                 Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.vertical, (m.limitsRule - 1) / 2)
                 UsageRow(usage: usage, isStacked: true)
             }
-            tabs
-            tabContent
-                .frame(height: layout.tabHeight, alignment: .top)
-                .clipped()
+            if model.isLyricsOpen, hasPlayer {
+                LyricsView(model: model, lyrics: model.lyrics)
+                    .padding(.top, 10)
+                    .frame(height: m.tabsHeight + layout.tabHeight, alignment: .top)
+                    .clipped()
+            } else {
+                tabs
+                tabContent
+                    .frame(height: layout.tabHeight, alignment: .top)
+                    .clipped()
+            }
             if showsCollapse {
                 HStack(spacing: 6) {
                     Spacer()

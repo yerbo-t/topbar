@@ -66,6 +66,9 @@ final class IslandViewModel: ObservableObject {
     let mac = MacStatsModel()
     /// История для вкладки «Буфер».
     let clipboard = ClipboardModel()
+    /// Текст играющей песни; открыт ли он, помнится до выхода из приложения.
+    let lyrics = LyricsModel()
+    private(set) var isLyricsOpen = false
     /// Свои виджеты для вкладки «Виджеты».
     weak var dock: SystemDockController?
     private var widgetsTask: Task<Void, Never>?
@@ -503,6 +506,8 @@ final class IslandViewModel: ObservableObject {
     private func isShowing(_ wanted: IslandTab) -> Bool { presenter.mode == .list && tab == wanted && geometry != nil }
 
     private func updateSampling() {
+        // Запрос — только за тем, что сейчас на экране: свёрнутый остров в сеть не ходит.
+        if presenter.mode == .list, isLyricsOpen, Settings.allowsLyrics, presenter.mediaActive, let nowPlaying { lyrics.show(nowPlaying) }
         if isShowing(.mac) { mac.start { [weak self] in self?.isShowing(.mac) == true } }
         if isShowing(.widgets), widgetsTask == nil {
             widgetsTask = Task { [weak self] in
@@ -513,6 +518,18 @@ final class IslandViewModel: ObservableObject {
                 self?.widgetsTask = nil
             }
         }
+    }
+
+    func toggleLyrics() {
+        isLyricsOpen.toggle()
+        objectWillChange.send()
+        updateSampling()
+    }
+
+    func allowLyrics() {
+        Settings.allowsLyrics = true
+        objectWillChange.send()
+        updateSampling()
     }
 
     func setClipboardEnabled(_ on: Bool) {
