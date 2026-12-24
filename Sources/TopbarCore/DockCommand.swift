@@ -37,12 +37,12 @@ public struct DockCommand: Codable, Equatable, Sendable, Identifiable {
         showsOnIsland = try values.decodeIfPresent(Bool.self, forKey: .showsOnIsland) ?? false
     }
 
-    /// Пора запускать снова. Часы topbar проверяют раз в минуту с допуском, поэтому срок наступает чуть раньше полного интервала:
-    /// иначе «раз в минуту» выходило бы раз в две.
-    public func isDue(lastRun: Double?, now: Double) -> Bool {
+    /// Пора запускать снова. Часы topbar проверяют раз в минуту с допуском, поэтому по умолчанию срок наступает чуть раньше полного
+    /// интервала: иначе «раз в минуту» выходило бы раз в две. Кто проверяет часто, передаёт `slack` 0.
+    public func isDue(lastRun: Double?, now: Double, slack: Double = 15) -> Bool {
         guard let lastRun else { return true }
         let interval = Double(Self.intervals.contains(self.interval) ? self.interval : Self.defaultInterval)
-        return now - lastRun >= interval - 15
+        return now - lastRun >= interval - slack
     }
 
     /// Подпись выбора «как часто».

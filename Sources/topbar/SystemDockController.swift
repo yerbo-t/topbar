@@ -178,7 +178,7 @@ final class SystemDockController: ObservableObject {
     var islandCommands: [DockCommand] { book.commands.filter(\.showsOnIsland) }
 
     /// Пока открыта вкладка «Виджеты»: запустить то, чему подошёл срок, стоит оно в Dock или нет.
-    func refreshIslandCommands() { commands.refresh(islandCommands) }
+    func refreshIslandCommands() { commands.refresh(islandCommands, slack: 0) }
 
     /// Отметка на ряд не влияет: Dock не перезапускаем.
     func setShowsOnIsland(_ id: String, _ isShown: Bool) {

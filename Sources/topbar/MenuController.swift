@@ -269,7 +269,6 @@ final class MenuController: NSObject, NSMenuDelegate {
     @objc func removeHooks() { hooks.remove() }
     @objc func toggleSound() { Settings.soundEnabled.toggle() }
     @objc func togglePlayer() { onPlayerToggle?(!Settings.playerEnabled) }
-    @objc func toggleClipboard() { onClipboardToggle?(!Settings.keepsClipboard) }
     @objc func openSetupGuide() { showSetupGuide() }
     @objc func checkForUpdates() { updater?.checkForUpdates() }
     @objc func toggleShare() { guard let t = telemetry else { return }; t.setEnabled(!t.isEnabled) }

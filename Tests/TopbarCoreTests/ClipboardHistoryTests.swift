@@ -44,6 +44,13 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertEqual(ClipboardHistory.ageText(100, now: 100 + 7300), "2 ч")
     }
 
+    func testWithoutSlackCommandWaitsForItsFullInterval() {
+        let command = DockCommand(id: "1", name: "n", command: "c", color: "#000000", interval: 60)
+        XCTAssertFalse(command.isDue(lastRun: 0, now: 50, slack: 0))
+        XCTAssertTrue(command.isDue(lastRun: 0, now: 60, slack: 0))
+        XCTAssertTrue(command.isDue(lastRun: 0, now: 50))
+    }
+
     func testCommandSavedBeforeIslandIsNotShownThere() throws {
         let old = ##"{"id":"1","name":"n","command":"c","color":"#000000","interval":300}"##
         XCTAssertFalse(try JSONDecoder().decode(DockCommand.self, from: Data(old.utf8)).showsOnIsland)
