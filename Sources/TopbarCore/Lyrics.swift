@@ -133,7 +133,9 @@ public enum Lyrics: Equatable, Sendable {
             var line = line
             // Слова, которые не складываются в строку, подсвечивать нечем: строка остаётся целой.
             let joined = line.words.map(\.text).joined().filter { !$0.isWhitespace }
-            if line.words.contains(where: { $0.time < 0 }) || joined != line.text.filter({ !$0.isWhitespace }) { line.words = [] }
+            // Без пробелов между словами на экране вышла бы склейка.
+            let isGlued = line.words.map(\.text).joined().trimmingCharacters(in: .whitespaces) != line.text
+            if line.words.contains(where: { $0.time < 0 }) || joined != line.text.filter({ !$0.isWhitespace }) || isGlued { line.words = [] }
             return line
         }.sorted { $0.time < $1.time }
     }
