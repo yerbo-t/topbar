@@ -105,6 +105,15 @@ final class LyricsTests: XCTestCase {
         XCTAssertEqual(Lyrics.wordProgress(start: 1, next: 9, at: 1.6), 1, accuracy: 0.001)
     }
 
+    func testRejectedTextIsSkippedInAnyRecordAndService() {
+        let wrong = Lyrics.Record(duration: 100, syncedLyrics: "[00:01.00] Чужие, слова!")
+        let right = Lyrics.Record(duration: 100, syncedLyrics: "[00:01.00] свои слова")
+        let rejected: Set<String> = [Lyrics.make(wrong)!.fingerprint!]
+        XCTAssertEqual(Lyrics.best([wrong, right], duration: 100, rejected: rejected), Lyrics.make(right))
+        XCTAssertNil(Lyrics.best([wrong], duration: 100, rejected: rejected))
+        XCTAssertEqual(Lyrics.plainText("чужие слова")?.isRejected(rejected), true, "тот же текст без знаков и времени")
+    }
+
     func testFirstArtistOfAList() {
         XCTAssertEqual(Lyrics.firstArtist("Justice, The Weeknd, Gesaffelstein"), "Justice")
         XCTAssertEqual(Lyrics.firstArtist("Queen"), "Queen")

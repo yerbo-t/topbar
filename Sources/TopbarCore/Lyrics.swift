@@ -45,6 +45,20 @@ public enum Lyrics: Equatable, Sendable {
         }
     }
 
+    /// Отпечаток слов: у одной песни из разных служб и записей он один, несмотря на знаки и переносы. nil — слов нет.
+    public var fingerprint: String? {
+        let text: String
+        switch self {
+        case .synced(let lines): text = lines.map(\.text).joined()
+        case .plain(let lines): text = lines.joined()
+        case .instrumental: return nil
+        }
+        return String(text.lowercased().filter(\.isLetter).prefix(80))
+    }
+
+    /// Владелец отметил такой текст как чужой.
+    public func isRejected(_ rejected: Set<String>) -> Bool { fingerprint.map(rejected.contains) ?? false }
+
     /// Запись без единой строки — то же, что отсутствие записи.
     public static func make(_ record: Record) -> Lyrics? {
         if record.instrumental == true { return .instrumental }
@@ -64,19 +78,19 @@ public enum Lyrics: Equatable, Sendable {
 
     /// Из найденного поиском: длительность расходится не больше чем на 5 с (иначе это другая версия и время строк не сойдётся),
     /// лучшие по `rank` — вперёд.
-    public static func best(_ records: [Record], duration: Double?) -> Lyrics? {
+    public static func best(_ records: [Record], duration: Double?, rejected: Set<String> = []) -> Lyrics? {
         let fitting = records.filter { record in
             guard let duration, let other = record.duration else { return true }
             return abs(duration - other) <= 5
         }
         var best: Lyrics?
-        for found in fitting.compactMap(make) where found.rank > (best?.rank ?? -1) { best = found }
+        for found in fitting.compactMap(make) where !found.isRejected(rejected) && found.rank > (best?.rank ?? -1) { best = found }
         return best
     }
 
     /// Текст без времени из любой версии песни: для ремикса слова те же, а время строк — нет.
-    public static func anyPlain(_ records: [Record]) -> Lyrics? {
-        records.lazy.compactMap { plainText($0.plainLyrics ?? "") }.first
+    public static func anyPlain(_ records: [Record], rejected: Set<String> = []) -> Lyrics? {
+        records.lazy.compactMap { plainText($0.plainLyrics ?? "") }.first { !$0.isRejected(rejected) }
     }
 
     /// Разбор LRC: `[мм:сс.дд] строка`; на строке может стоять несколько времён, служебные метки пропускаются.

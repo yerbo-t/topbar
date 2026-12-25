@@ -12,12 +12,14 @@ struct LyricsView: View {
         } else {
             switch lyrics.state {
             case .loading: note("Ищу текст…")
+            case .missing where lyrics.hasRejected:
+                note("Другого текста у этой песни нет.", button: "Вернуть прежний") { if let np = model.nowPlaying { lyrics.restore(np) } }
             case .missing: note("Текста этой песни нет ни в lrclib.net, ни в lyrics.ovh.")
             case .failed(let reason): note(reason, button: "Повторить") { if let np = model.nowPlaying { lyrics.retry(np) } }
             case .found(.instrumental, _): note("Песня без слов.")
             // `id`: у следующей песни прокрутка начинается заново.
             case .found(.plain(let lines), let source):
-                scroll(source: source) {
+                scroll(.plain(lines), source: source) {
                     ForEach(lines.indices, id: \.self) { index in
                         text(lines[index].isEmpty ? " " : lines[index]).foregroundStyle(Color.white.opacity(0.8))
                     }
@@ -32,7 +34,7 @@ struct LyricsView: View {
         TimelineView(.periodic(from: .now, by: model.nowPlaying?.playing == true ? 0.1 : 3600)) { context in
             let current = model.nowPlaying?.position(at: context.date).flatMap { Lyrics.currentIndex(lines, at: $0) }
             ScrollViewReader { proxy in
-                scroll(source: source) {
+                scroll(.synced(lines), source: source) {
                     ForEach(lines.indices, id: \.self) { index in
                         row(lines[index], isCurrent: index == current, isPast: current.map { index < $0 } ?? false).id(index)
                     }
@@ -89,7 +91,8 @@ struct LyricsView: View {
             .frame(maxWidth: (IslandListLayout.sideWidth - 2 * IslandListLayout.sidePad) / Self.zoom, alignment: .leading)
     }
 
-    private func scroll<Rows: View>(source: String, @ViewBuilder rows: () -> Rows) -> some View {
+    private func scroll<Rows: View>(_ shown: Lyrics, source: String, @ViewBuilder rows: () -> Rows) -> some View {
+        VStack(spacing: 4) {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 9) {
                 rows()
@@ -102,6 +105,13 @@ struct LyricsView: View {
         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.08),
                                      .init(color: .black, location: 0.92), .init(color: .clear, location: 1)],
                              startPoint: .top, endPoint: .bottom))
+            HStack {
+                Spacer()
+                Button("Не тот текст") { if let np = model.nowPlaying { lyrics.reject(shown, for: np) } }
+                    .buttonStyle(QuietButtonStyle(compact: true))
+                    .help("Убрать этот текст у этой песни и поискать другой")
+            }
+        }
     }
 
     private func note(_ text: String, button: String? = nil, action: @escaping () -> Void = {}) -> some View {
