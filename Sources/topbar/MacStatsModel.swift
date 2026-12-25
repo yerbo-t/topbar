@@ -12,6 +12,7 @@ final class MacStatsModel: ObservableObject {
         var battery: (percent: Int, isPluggedIn: Bool)?
         var disk: (free: Int64, total: Int64)?
         var network: MacStats.Rates?
+        var swap: UInt64?
         var apps: [MacStats.AppLoad]?
     }
 
@@ -72,6 +73,7 @@ final class MacStatsModel: ObservableObject {
         reading.snapshot.memory = memory()
         reading.snapshot.battery = battery()
         reading.snapshot.disk = disk()
+        reading.snapshot.swap = swap()
         reading.snapshot.apps = processes().map { MacStats.topApps(ps: $0) }
         return reading
     }
@@ -99,6 +101,12 @@ final class MacStatsModel: ObservableObject {
                                        wired: UInt64(info.wire_count), compressed: UInt64(info.compressor_page_count),
                                        pageSize: UInt64(pageSize))
         return (used, ProcessInfo.processInfo.physicalMemory)
+    }
+
+    private nonisolated static func swap() -> UInt64? {
+        var usage = xsw_usage()
+        var size = MemoryLayout<xsw_usage>.size
+        return sysctlbyname("vm.swapusage", &usage, &size, nil, 0) == 0 ? usage.xsu_used : nil
     }
 
     private nonisolated static func traffic() -> [String: MacStats.Traffic]? {

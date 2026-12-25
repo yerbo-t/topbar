@@ -69,6 +69,7 @@ final class IslandViewModel: ObservableObject {
     /// Текст играющей песни; открыт ли он, помнится до выхода из приложения.
     let lyrics = LyricsModel()
     private(set) var isLyricsOpen = false
+    let cleaner = CleanerModel()
     /// Свои виджеты для вкладки «Виджеты».
     weak var dock: SystemDockController?
     private var widgetsTask: Task<Void, Never>?
@@ -522,6 +523,12 @@ final class IslandViewModel: ObservableObject {
                 self?.widgetsTask = nil
             }
         }
+    }
+
+    /// Сессии Claude, которые не работают и не ждут владельца, — кандидаты на закрытие, если они старые.
+    func openCleaner() {
+        cleaner.open(sessions: presenter.sessions.filter { $0.status == .done || $0.status == .idle }
+            .compactMap { session in session.pid > 1 ? (session.pid, "\(label(for: session).title) · \(session.project)") : nil })
     }
 
     func toggleLyrics() {
