@@ -181,13 +181,35 @@ public enum Cleanup {
     }
 
     public static let caches: [Cache] = [
+        // Браузеры. Safari здесь нет: его кеш система чужим программам не отдаёт.
         Cache(path: "Library/Caches/Dia", apps: ["company.thebrowser.dia"]),
+        Cache(path: "Library/Caches/Google/Chrome", apps: ["com.google.Chrome"]),
+        Cache(path: "Library/Caches/Firefox/Profiles", apps: ["org.mozilla.firefox"]),
+        Cache(path: "Library/Caches/Microsoft Edge", apps: ["com.microsoft.edgemac"]),
+        Cache(path: "Library/Caches/BraveSoftware/Brave-Browser", apps: ["com.brave.Browser"]),
+        Cache(path: "Library/Caches/company.thebrowser.Browser", apps: ["company.thebrowser.Browser"]),
+        Cache(path: "Library/Caches/Yandex/YandexBrowser", apps: ["ru.yandex.desktop.yandex-browser"]),
+        Cache(path: "Library/Caches/com.operasoftware.Opera", apps: ["com.operasoftware.Opera"]),
+        Cache(path: "Library/Caches/Vivaldi", apps: ["com.vivaldi.Vivaldi"]),
+        // Обновления программ и пакеты.
         Cache(path: "Library/Caches/com.microsoft.VSCode.ShipIt", apps: ["com.microsoft.VSCode"]),
         Cache(path: "Library/Caches/Homebrew", apps: []),
         Cache(path: "Library/Caches/lens-desktop-updater", apps: ["com.electron.kontena-lens"]),
         Cache(path: "Library/Caches/typeless-updater", apps: []),
         Cache(path: ".npm/_cacache", apps: []),
     ]
+
+    /// Где искать `pnpm` и `docker`: `PATH` из оболочки владельца (разбор вывода `env`), за ним обычные места установки —
+    /// на случай, если оболочка не ответила.
+    public static func searchPath(env output: String, home: String) -> String {
+        let shell = output.split(whereSeparator: \.isNewline).last { $0.hasPrefix("PATH=") }
+            .map { $0.dropFirst(5).split(separator: ":").map(String.init) } ?? []
+        let usual = ["/opt/homebrew/bin", "/usr/local/bin", home + "/Library/pnpm", home + "/.local/share/pnpm", home + "/.volta/bin",
+                     home + "/.docker/bin", home + "/.orbstack/bin", home + "/.rd/bin",
+                     "/Applications/Docker.app/Contents/Resources/bin", "/usr/bin", "/bin"]
+        var seen: Set<String> = []
+        return (shell + usual).filter { $0.hasPrefix("/") && seen.insert($0).inserted }.joined(separator: ":")
+    }
 
     public static func sizeText(_ bytes: UInt64) -> String {
         let gb = Double(bytes) / 1_073_741_824

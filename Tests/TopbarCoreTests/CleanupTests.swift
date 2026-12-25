@@ -108,6 +108,18 @@ final class CleanupTests: XCTestCase {
         }
     }
 
+    func testSearchPathTakesShellPathFirstAndUsualPlacesAfter() {
+        let found = Cleanup.searchPath(env: "шум из .zshrc\nHOME=/u\nPATH=/u/.fnm/bin:/usr/bin:relative\n", home: "/u").split(separator: ":")
+        XCTAssertEqual(found.first, "/u/.fnm/bin")
+        XCTAssertFalse(found.contains("relative"))
+        XCTAssertEqual(found.filter { $0 == "/usr/bin" }.count, 1)
+        XCTAssertTrue(found.contains("/u/.docker/bin"))
+    }
+
+    func testSearchPathWithoutShellAnswerStillHasUsualPlaces() {
+        XCTAssertTrue(Cleanup.searchPath(env: "", home: "/u").contains("/opt/homebrew/bin"))
+    }
+
     func testTexts() {
         XCTAssertEqual(Cleanup.sizeText(5_476_000_000), "5,1 ГБ")
         XCTAssertEqual(Cleanup.sizeText(419_430_400), "400 МБ")

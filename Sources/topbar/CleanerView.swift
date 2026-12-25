@@ -54,6 +54,7 @@ struct CleanerView: View {
                         row(.caches, "Кеши программ", found.caches.map { ($0.path as NSString).lastPathComponent }.joined(separator: ", "),
                             Cleanup.sizeText(found.cacheBytes))
                     }
+                    ForEach(found.notes, id: \.self) { note($0) }
                     if found.hasPnpm { row(.pnpm, "Хранилище pnpm", "только ненужное ни одному проекту", "") }
                     if !found.containers.isEmpty {
                         row(.containers, "Остановленные контейнеры", "\(found.containers.count) шт · стоят дольше суток, тома не трогаю", "")
