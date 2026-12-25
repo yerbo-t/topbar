@@ -16,9 +16,10 @@ final class CleanerModel: ObservableObject {
         var groupBytes: [Cleanup.Kind: UInt64] = [:]
         var sessions: [Session] = []
         var cacheBytes: UInt64 = 0
-        var cacheNames: [String] = []
+        /// Папки, которые показаны владельцу: чистятся только они.
+        var caches: [Cleanup.Cache] = []
         var hasPnpm = false
-        var containers = 0
+        var containers: [String] = []
     }
 
     struct Summary: Equatable {
@@ -29,6 +30,7 @@ final class CleanerModel: ObservableObject {
 
     enum State: Equatable {
         case closed, scanning
+        case failed(String)
         case found(Findings)
         case cleaning
         case done(Summary)
@@ -44,17 +46,30 @@ final class CleanerModel: ObservableObject {
     @Published private(set) var selected: Set<Item> = []
     /// «Освободить» нажато один раз: второе нажатие выполняет.
     @Published private(set) var isConfirming = false
+    private var confirmedAt = Date.distantPast
+    private var generation = 0
+    /// Сессии на сейчас: те, что работают или ждут, и всё их хозяйство не трогаем.
+    private var sessions: () -> Sessions = { Sessions() }
 
-    func open(sessions: [(pid: Int32, title: String)]) {
+    struct Sessions: Sendable {
+        var idle: [(pid: Int32, title: String)] = []
+        var busy: Set<Int32> = []
+    }
+
+    func open(sessions: @escaping () -> Sessions) {
         guard state == .closed else { return }
+        self.sessions = sessions
         state = .scanning
+        generation += 1
+        let mine = generation, now = sessions()
         Task {
-            let found = await Self.scan(sessions: sessions)
-            guard state == .scanning else { return }
+            let found = await Self.scan(sessions: now)
+            guard state == .scanning, generation == mine else { return }
+            guard let found else { state = .failed("Не удалось прочитать список процессов."); return }
+            // Контейнеры не отмечены: удаление необратимо.
             selected = Set(found.groups.filter { $0.kind.isSelectedByDefault }.map { .processes($0.kind) })
             if found.cacheBytes > 0 { selected.insert(.caches) }
             if found.hasPnpm { selected.insert(.pnpm) }
-            if found.containers > 0 { selected.insert(.containers) }
             isConfirming = false
             state = .found(found)
         }
@@ -64,6 +79,13 @@ final class CleanerModel: ObservableObject {
         // Уборку, которая идёт, не бросаем: итог нужен.
         guard state != .cleaning else { return }
         state = .closed
+        isConfirming = false
+    }
+
+    /// Остров свернулся: старый список и «нажато один раз» не должны дожидаться владельца. Итог остаётся.
+    func islandClosed() {
+        if case .done = state { return }
+        if state != .closed { close() }
     }
 
     func toggle(_ item: Item) {
@@ -73,15 +95,24 @@ final class CleanerModel: ObservableObject {
 
     func clean() {
         guard case .found(let found) = state, !selected.isEmpty else { return }
-        guard isConfirming else { isConfirming = true; return }
+        guard isConfirming else {
+            isConfirming = true
+            confirmedAt = Date()
+            let stamp = confirmedAt
+            Task {
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                if confirmedAt == stamp { isConfirming = false }
+            }
+            return
+        }
+        // Двойной щелчок не считается вторым нажатием.
+        guard Date().timeIntervalSince(confirmedAt) > 0.7 else { return }
         isConfirming = false
         state = .cleaning
-        let chosen = selected
-        var targets: [Cleanup.Process] = found.groups.filter { chosen.contains(.processes($0.kind)) }.flatMap(\.processes)
-        targets += found.sessions.filter { chosen.contains(.session($0.id)) }.map(\.process)
+        let chosen = selected, now = sessions()
         let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         Task {
-            let summary = await Self.execute(targets: targets, chosen: chosen, running: running)
+            let summary = await Self.execute(found: found, chosen: chosen, sessions: now, running: running)
             state = .done(summary)
         }
     }
@@ -90,17 +121,27 @@ final class CleanerModel: ObservableObject {
 
     private nonisolated static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
 
-    private nonisolated static func processList() async -> [Cleanup.Process] {
-        Cleanup.processes(ps: await run("/bin/ps", ["-A", "-o", "pid=,ppid=,uid=,etime=,command="]).output)
+    private nonisolated static func processList() async -> [Cleanup.Process]? {
+        let result = await run("/bin/ps", ["-A", "-o", "pid=,ppid=,uid=,etime=,command="])
+        let list = Cleanup.processes(ps: result.output, now: Date().timeIntervalSince1970)
+        return result.status == 0 && !list.isEmpty ? list : nil
     }
 
-    private nonisolated static func scan(sessions: [(pid: Int32, title: String)]) async -> Findings {
-        let processes = await processList()
-        let memory = Cleanup.memory(top: await run("/usr/bin/top", ["-l", "1", "-stats", "pid,mem"]).output)
+    private nonisolated static func memoryList() async -> [Int32: UInt64] {
+        Cleanup.memory(top: await run("/usr/bin/top", ["-l", "1", "-stats", "pid,mem"]).output)
+    }
+
+    private nonisolated static func groups(_ processes: [Cleanup.Process], _ sessions: Sessions) -> [Cleanup.Group] {
+        Cleanup.groups(processes, uid: getuid(), own: ProcessInfo.processInfo.processIdentifier, busy: sessions.busy)
+    }
+
+    private nonisolated static func scan(sessions: Sessions) async -> Findings? {
+        let memory = await memoryList()
+        guard let processes = await processList() else { return nil }
         var found = Findings()
-        found.groups = Cleanup.groups(processes, uid: getuid(), own: ProcessInfo.processInfo.processIdentifier)
+        found.groups = groups(processes, sessions)
         for group in found.groups { found.groupBytes[group.kind] = group.processes.reduce(0) { $0 + (memory[$1.pid] ?? 0) } }
-        found.sessions = sessions.compactMap { session in
+        found.sessions = sessions.idle.compactMap { session in
             guard let process = processes.first(where: { $0.pid == session.pid && $0.uid == getuid() }),
                   process.age >= Cleanup.sessionAge else { return nil }
             return Session(process: process, title: session.title, bytes: memory[session.pid] ?? 0)
@@ -109,44 +150,69 @@ final class CleanerModel: ObservableObject {
             let size = await folderSize(home.appendingPathComponent(cache.path))
             if size > 1_048_576 {
                 found.cacheBytes += size
-                found.cacheNames.append((cache.path as NSString).lastPathComponent)
+                found.caches.append(cache)
             }
         }
         found.hasPnpm = await shell("command -v pnpm").status == 0
         let stopped = await shell("docker ps -aq --filter status=exited --filter status=created")
-        if stopped.status == 0 { found.containers = stopped.output.split(whereSeparator: \.isNewline).count }
+        let ids = stopped.output.split(whereSeparator: \.isNewline).filter { $0.allSatisfy(\.isHexDigit) }
+        if stopped.status == 0, !ids.isEmpty {
+            let details = await shell("docker inspect -f '{{.Id}} {{.State.FinishedAt}} {{.Created}}' \(ids.joined(separator: " "))")
+            found.containers = Cleanup.staleContainers(inspect: details.output, now: Date())
+        }
         return found
     }
 
-    private nonisolated static func execute(targets: [Cleanup.Process], chosen: Set<Item>, running: Set<String>) async -> Summary {
+    private nonisolated static func execute(found: Findings, chosen: Set<Item>, sessions: Sessions, running: Set<String>) async -> Summary {
         var problems: [String] = []
         let freeBefore = freeSpace()
-        // Список заново: пока владелец читал, номер процесса мог достаться другому.
-        let now = await processList()
-        let alive = targets.filter { target in now.contains { Cleanup.isSame(target, $0) } }
-        let memory = Cleanup.memory(top: await run("/usr/bin/top", ["-l", "1", "-stats", "pid,mem"]).output)
-        for target in alive where kill(target.pid, SIGTERM) != 0 && errno != ESRCH {
-            problems.append("Нет прав закрыть процесс \(target.pid)")
+        let memory = await memoryList()
+        var freed: UInt64 = 0
+        // Список заново: пока владелец читал, сессия могла взяться за дело, а номер процесса — достаться другому.
+        if let now = await processList() {
+            var wanted = found.groups.filter { chosen.contains(.processes($0.kind)) }.flatMap(\.processes)
+            let still = Set(groups(now, sessions).flatMap(\.processes).map(\.pid))
+            wanted = wanted.filter { still.contains($0.pid) }
+            let idle = Set(sessions.idle.map(\.pid))
+            wanted += found.sessions.filter { chosen.contains(.session($0.id)) && idle.contains($0.id) }.map(\.process)
+            let skipped = found.sessions.filter { chosen.contains(.session($0.id)) && !idle.contains($0.id) }.count
+            if skipped > 0 { problems.append("Сессий снова в работе, не тронуты: \(skipped)") }
+            let alive = wanted.filter { target in now.contains { Cleanup.isSame(target, $0) } }
+            for target in alive where kill(target.pid, SIGTERM) != 0 && errno != ESRCH {
+                problems.append("Нет прав закрыть процесс \(target.pid)")
+            }
+            if !alive.isEmpty { try? await Task.sleep(nanoseconds: 4_000_000_000) }
+            if let left = await processList() {
+                let stayed = alive.filter { target in left.contains { Cleanup.isSame(target, $0) } }
+                if !stayed.isEmpty { problems.append("Не закрылось процессов: \(stayed.count)") }
+                freed = alive.filter { !stayed.contains($0) }.reduce(0) { $0 + (memory[$1.pid] ?? 0) }
+            } else {
+                problems.append("Не удалось проверить, закрылись ли процессы")
+            }
+        } else {
+            problems.append("Не удалось прочитать список процессов — их не трогал")
         }
-        if !alive.isEmpty { try? await Task.sleep(nanoseconds: 4_000_000_000) }
-        let left = await processList()
-        let stayed = alive.filter { target in left.contains { Cleanup.isSame(target, $0) } }
-        if !stayed.isEmpty { problems.append("Не закрылось процессов: \(stayed.count)") }
-        let freed = alive.filter { target in !stayed.contains(target) }.reduce(UInt64(0)) { $0 + (memory[$1.pid] ?? 0) }
 
         if chosen.contains(.caches) {
-            for cache in Cleanup.caches {
-                if cache.apps.contains(where: running.contains) {
-                    problems.append("Пропущен кеш \((cache.path as NSString).lastPathComponent): программа запущена")
-                } else if !empty(home.appendingPathComponent(cache.path)) {
-                    problems.append("Не всё удалилось в \((cache.path as NSString).lastPathComponent)")
+            // Кто сейчас работает из папки кеша (скрытый браузер идущей проверки) или обновляется из неё.
+            let commands = await processList()?.map(\.command)
+            for cache in found.caches {
+                let name = (cache.path as NSString).lastPathComponent, url = home.appendingPathComponent(cache.path)
+                let isUsed = commands.map { list in
+                    list.contains { $0.contains(url.path + "/") || (name.hasSuffix("ShipIt") && $0.contains("/ShipIt")) }
+                } ?? true
+                if isUsed || cache.apps.contains(where: running.contains) {
+                    problems.append("Пропущен кеш \(name): им пользуются")
+                } else if !empty(url) {
+                    problems.append("Не всё удалилось в \(name)")
                 }
             }
         }
         if chosen.contains(.pnpm), await shell("pnpm store prune", limit: 300).status != 0 { problems.append("pnpm store prune не выполнился") }
-        // Только старше суток: свежеостановленный контейнер с безымянным томом ещё могут поднять.
-        if chosen.contains(.containers), await shell("docker container prune -f --filter until=24h", limit: 300).status != 0 {
-            problems.append("Контейнеры не удалились")
+        // Поимённо и без `-f` и `-v`: запущенный снова Docker не отдаст, тома остаются.
+        if chosen.contains(.containers), !found.containers.isEmpty,
+           await shell("docker rm \(found.containers.joined(separator: " "))", limit: 300).status != 0 {
+            problems.append("Не все контейнеры удалились")
         }
         return Summary(memory: freed, disk: freeSpace() - freeBefore, problems: problems)
     }
@@ -178,24 +244,32 @@ final class CleanerModel: ObservableObject {
         await run("/bin/zsh", ["-lc", command], limit: limit)
     }
 
+    /// Ответ пишется во временный файл, а не в канал: канал держал бы и запущенный в фоне внук, и чтение не кончилось бы.
     private nonisolated static func run(_ path: String, _ arguments: [String], limit: Int = 30) async -> (status: Int32, output: String) {
         await Task.detached(priority: .utility) {
+            let out = FileManager.default.temporaryDirectory.appendingPathComponent("topbar-clean-" + UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: out) }
+            guard FileManager.default.createFile(atPath: out.path, contents: nil), let file = try? FileHandle(forWritingTo: out) else {
+                return (Int32(-1), "")
+            }
             let process = Foundation.Process()
-            let pipe = Pipe()
             process.executableURL = URL(fileURLWithPath: path)
             process.arguments = arguments
             var environment = ProcessInfo.processInfo.environment
             environment["LC_ALL"] = "en_US.UTF-8"
             process.environment = environment
             process.standardInput = FileHandle.nullDevice
-            process.standardOutput = pipe
+            process.standardOutput = file
             process.standardError = FileHandle.nullDevice
+            let exited = DispatchSemaphore(value: 0)
+            process.terminationHandler = { _ in exited.signal() }
             guard (try? process.run()) != nil else { return (Int32(-1), "") }
-            let timer = DispatchWorkItem { if process.isRunning { process.terminate() } }
-            DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(limit), execute: timer)
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            timer.cancel()
+            if exited.wait(timeout: .now() + .seconds(limit)) == .timedOut {
+                process.terminate()
+                if exited.wait(timeout: .now() + 2) == .timedOut { kill(process.processIdentifier, SIGKILL) }
+                return (Int32(-1), "")
+            }
+            let data = (try? Data(contentsOf: out)) ?? Data()
             return (process.terminationStatus, String(decoding: data, as: UTF8.self))
         }.value
     }

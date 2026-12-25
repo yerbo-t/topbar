@@ -10,6 +10,7 @@ struct CleanerView: View {
         case .closed: EmptyView()
         case .scanning: wait("Смотрю, что занимает память и диск…", canLeave: true)
         case .cleaning: wait("Чищу… это может занять несколько минут.", canLeave: false)
+        case .failed(let reason): VStack(alignment: .leading) { back; Spacer(); note(reason).frame(maxWidth: .infinity); Spacer() }
         case .found(let found): list(found)
         case .done(let summary): done(summary)
         }
@@ -48,10 +49,13 @@ struct CleanerView: View {
                     if found.groups.isEmpty, found.sessions.isEmpty { note("Забытых процессов нет.") }
                     heading("ДИСК")
                     if found.cacheBytes > 0 {
-                        row(.caches, "Кеши программ", found.cacheNames.joined(separator: ", "), Cleanup.sizeText(found.cacheBytes))
+                        row(.caches, "Кеши программ", found.caches.map { ($0.path as NSString).lastPathComponent }.joined(separator: ", "),
+                            Cleanup.sizeText(found.cacheBytes))
                     }
                     if found.hasPnpm { row(.pnpm, "Хранилище pnpm", "только ненужное ни одному проекту", "") }
-                    if found.containers > 0 { row(.containers, "Остановленные контейнеры", "\(found.containers) шт · старше суток, тома не трогаю", "") }
+                    if !found.containers.isEmpty {
+                        row(.containers, "Остановленные контейнеры", "\(found.containers.count) шт · стоят дольше суток, тома не трогаю", "")
+                    }
                 }
             }
             Button { cleaner.clean() } label: {

@@ -3,7 +3,7 @@ import XCTest
 
 final class CleanupTests: XCTestCase {
     private func process(_ pid: Int32, _ command: String, parent: Int32 = 1, uid: UInt32 = 501, age: Int = 7200) -> Cleanup.Process {
-        .init(pid: pid, parent: parent, uid: uid, age: age, command: command)
+        .init(pid: pid, parent: parent, uid: uid, age: age, command: command, started: 10_000 - Double(age))
     }
 
     private let shell = "/u/Library/Caches/ms-playwright/x/chrome-headless-shell"
@@ -11,7 +11,7 @@ final class CleanupTests: XCTestCase {
     private func groups(_ list: [Cleanup.Process]) -> [Cleanup.Group] { Cleanup.groups(list, uid: 501, own: 999) }
 
     func testParsesPsLines() {
-        let parsed = Cleanup.processes(ps: "  12     1   501 01-02:03:04 node /a/next dev -p 3017\n  13 12 501 05:06 next-server (v16)\nмусор")
+        let parsed = Cleanup.processes(ps: "  12     1   501 01-02:03:04 node /a/next dev -p 3017\n  13 12 501 05:06 next-server (v16)\nмусор", now: 100_000)
         XCTAssertEqual(parsed.map(\.age), [93784, 306])
         XCTAssertEqual(parsed.first?.command, "node /a/next dev -p 3017")
     }
@@ -55,9 +55,33 @@ final class CleanupTests: XCTestCase {
 
     func testReusedPidIsNotTheSameProcess() {
         let was = process(70, "node /a/vite", age: 500)
-        XCTAssertTrue(Cleanup.isSame(was, process(70, "node /a/vite", age: 503)))
-        XCTAssertFalse(Cleanup.isSame(was, process(70, "node /a/vite", age: 2)))
-        XCTAssertFalse(Cleanup.isSame(was, process(70, "node /a/other", age: 600)))
+        var later = was
+        later.age = 900
+        XCTAssertTrue(Cleanup.isSame(was, later))
+        later.started += 400
+        XCTAssertFalse(Cleanup.isSame(was, later), "запущен позже — это другой процесс")
+        XCTAssertFalse(Cleanup.isSame(was, process(70, "node /a/other", age: 500)))
+    }
+
+    func testEverythingOfAWorkingSessionIsLeftAlone() {
+        let list = [process(80, "/u/.local/bin/claude"), process(81, "node /b/typescript-language-server --stdio", parent: 80),
+                    process(82, "node /lib/tsserver.js", parent: 81), process(90, "node /b/typescript-language-server --stdio")]
+        XCTAssertEqual(Cleanup.groups(list, uid: 501, own: 999, busy: [80]).first?.processes.map(\.pid), [90])
+    }
+
+    func testProductionServerAndBuildsAreNotDevServers() {
+        XCTAssertTrue(groups([process(95, "next-server (v16.5.1)"), process(96, "node /a/vite build"), process(97, "node /a/vite preview")]).isEmpty)
+    }
+
+    func testContainerAgeCountsFromStopNotFromCreation() {
+        let now = ISO8601DateFormatter().date(from: "2026-12-25T12:00:00Z")!
+        let out = """
+        aa11 2026-12-25T11:00:00.123456789Z 2026-12-01T00:00:00Z
+        bb22 2026-12-20T00:00:00.5Z 2026-12-01T00:00:00Z
+        cc33 0001-01-01T00:00:00Z 2026-12-25T11:00:00Z
+        dd44 0001-01-01T00:00:00Z 2026-12-01T00:00:00Z
+        """
+        XCTAssertEqual(Cleanup.staleContainers(inspect: out, now: now), ["bb22", "dd44"])
     }
 
     func testCacheListStaysInsideHome() {

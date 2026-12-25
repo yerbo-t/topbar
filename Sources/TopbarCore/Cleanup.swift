@@ -9,8 +9,10 @@ public enum Cleanup {
         /// Сколько секунд работает.
         public var age: Int
         public var command: String
-        public init(pid: Int32, parent: Int32, uid: UInt32, age: Int, command: String) {
-            (self.pid, self.parent, self.uid, self.age, self.command) = (pid, parent, uid, age, command)
+        /// Когда запущен, секунды от 1970: по нему отличаем процесс от нового с тем же номером.
+        public var started: Double
+        public init(pid: Int32, parent: Int32, uid: UInt32, age: Int, command: String, started: Double = 0) {
+            (self.pid, self.parent, self.uid, self.age, self.command, self.started) = (pid, parent, uid, age, command, started)
         }
     }
 
@@ -45,11 +47,11 @@ public enum Cleanup {
     public static let sessionAge = 24 * 3600
 
     /// Разбор `ps -A -o pid=,ppid=,uid=,etime=,command=`.
-    public static func processes(ps output: String) -> [Process] {
+    public static func processes(ps output: String, now: Double) -> [Process] {
         output.split(whereSeparator: \.isNewline).compactMap { line in
             let f = line.split(separator: " ", maxSplits: 4, omittingEmptySubsequences: true)
             guard f.count == 5, let pid = Int32(f[0]), let parent = Int32(f[1]), let uid = UInt32(f[2]), let age = seconds(f[3]) else { return nil }
-            return Process(pid: pid, parent: parent, uid: uid, age: age, command: String(f[4]))
+            return Process(pid: pid, parent: parent, uid: uid, age: age, command: String(f[4]), started: now - Double(age))
         }
     }
 
@@ -83,20 +85,33 @@ public enum Cleanup {
         let name = (program as NSString).lastPathComponent
         // Путь к браузеру содержит пробелы редко: playwright кладёт его в Caches.
         if name == "chrome-headless-shell" { return .headlessBrowser }
-        if name == "next-server" { return .devServer }
         guard name == "node" else { return nil }
         let script = words.dropFirst().first { !$0.hasPrefix("-") }.map { ($0 as NSString).lastPathComponent } ?? ""
         if script == "typescript-language-server" || script == "tsserver.js" { return .typeCheck }
-        if (script == "next" && words.contains("dev")) || script == "vite" || script == "vite.js" { return .devServer }
+        if script == "next" && words.contains("dev") { return .devServer }
+        // `vite build` и `preview` — не dev-сервер.
+        if (script == "vite" || script == "vite.js"), !words.contains("build"), !words.contains("preview") { return .devServer }
         return nil
     }
 
-    /// Забытые процессы по видам. `uid` — чей список: чужие и системные не трогаем.
-    public static func groups(_ processes: [Process], uid: UInt32, own: Int32) -> [Group] {
+    /// Забытые процессы по видам. `uid` — чей список: чужие и системные не трогаем. `busy` — процессы сессий Claude, которые
+    /// работают или ждут владельца: всё, что они запустили, не забытое.
+    public static func groups(_ processes: [Process], uid: UInt32, own: Int32, busy: Set<Int32> = []) -> [Group] {
         let mine = processes.filter { $0.uid == uid && $0.pid > 1 && $0.pid != own }
-        let kinds = Dictionary(mine.compactMap { p in kind(of: p).map { (p.pid, $0) } }) { a, _ in a }
+        let parents = Dictionary(processes.map { ($0.pid, $0.parent) }) { a, _ in a }
+        func isUnderBusy(_ process: Process) -> Bool {
+            var pid = process.pid
+            for _ in 0..<32 where pid > 1 {
+                if busy.contains(pid) { return true }
+                pid = parents[pid] ?? 0
+            }
+            return false
+        }
+        var kinds = Dictionary(mine.compactMap { p in kind(of: p).map { (p.pid, $0) } }) { a, _ in a }
+        // `next-server` без `next dev` над ним — это `next start`, боевая сборка.
+        for process in mine where process.command.hasPrefix("next-server") && kinds[process.parent] == .devServer { kinds[process.pid] = .devServer }
         return Kind.allCases.compactMap { kind in
-            let members = mine.filter { kinds[$0.pid] == kind }
+            let members = mine.filter { kinds[$0.pid] == kind && !isUnderBusy($0) }
             let ids = Set(members.map(\.pid))
             var roots = members.filter { !ids.contains($0.parent) }
             var found = members
@@ -111,9 +126,25 @@ public enum Cleanup {
         }
     }
 
-    /// Тот же процесс, что в списке: номер, команда и возраст не меньше прежнего (номер мог достаться новому).
+    /// Тот же процесс, что в списке: номер, команда и время запуска (номер мог достаться новому).
     public static func isSame(_ was: Process, _ now: Process) -> Bool {
-        was.pid == now.pid && was.command == now.command && was.uid == now.uid && now.age >= was.age
+        was.pid == now.pid && was.command == now.command && was.uid == now.uid && abs(was.started - now.started) < 3
+    }
+
+    /// Остановленные больше суток назад — по `docker inspect -f '{{.Id}} {{.State.FinishedAt}} {{.Created}}'`. У ни разу не
+    /// запущенного времени остановки нет — берётся создание.
+    public static func staleContainers(inspect output: String, now: Date) -> [String] {
+        let format = ISO8601DateFormatter()
+        func date(_ text: Substring) -> Date? {
+            // Доли секунды у Docker — девять знаков, разбор их не берёт.
+            format.date(from: String(text).replacingOccurrences(of: "\\.[0-9]+", with: "", options: .regularExpression))
+        }
+        return output.split(whereSeparator: \.isNewline).compactMap { line in
+            let f = line.split(separator: " ")
+            guard f.count == 3, f[0].allSatisfy(\.isHexDigit), let since = date(f[1].hasPrefix("0001-") ? f[2] : f[1]),
+                  now.timeIntervalSince(since) > Double(sessionAge) else { return nil }
+            return String(f[0])
+        }
     }
 
     /// Папки кешей под домашней: содержимое пересоздаётся само. `apps` — пока такая программа запущена, её папку не трогаем.
@@ -130,7 +161,6 @@ public enum Cleanup {
         Cache(path: "Library/Caches/lens-desktop-updater", apps: ["com.electron.kontena-lens"]),
         Cache(path: "Library/Caches/typeless-updater", apps: []),
         Cache(path: ".npm/_cacache", apps: []),
-        Cache(path: ".cache/uv", apps: []),
     ]
 
     public static func sizeText(_ bytes: UInt64) -> String {

@@ -525,10 +525,20 @@ final class IslandViewModel: ObservableObject {
         }
     }
 
-    /// Сессии Claude, которые не работают и не ждут владельца, — кандидаты на закрытие, если они старые.
+    /// Старые сессии, которые не работают и не ждут, — кандидаты на закрытие; остальные и всё ими запущенное не трогаются.
     func openCleaner() {
-        cleaner.open(sessions: presenter.sessions.filter { $0.status == .done || $0.status == .idle }
-            .compactMap { session in session.pid > 1 ? (session.pid, "\(label(for: session).title) · \(session.project)") : nil })
+        cleaner.open { [weak self] in
+            var result = CleanerModel.Sessions()
+            guard let self else { return result }
+            for session in self.presenter.sessions where session.pid > 1 {
+                if session.status == .done || session.status == .idle {
+                    result.idle.append((session.pid, "\(self.label(for: session).title) · \(session.project)"))
+                } else {
+                    result.busy.insert(session.pid)
+                }
+            }
+            return result
+        }
     }
 
     func toggleLyrics() {
@@ -670,6 +680,7 @@ final class IslandViewModel: ObservableObject {
             ask = AskDraft(requestId: next.currentCardId)
         }
         recomputeLayout()
+        if next.mode != .list { cleaner.islandClosed() }
         if CommandLine.arguments.contains("--debug") {
             FileHandle.standardError.write(Data("[island] mode=\(next.mode) summary=\"\(next.summaryText)\" sessions=\(next.sessions.map { "\($0.project):\($0.status):\($0.hostApp ?? "-")" })\n".utf8))
         }
