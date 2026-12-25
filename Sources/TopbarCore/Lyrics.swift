@@ -163,9 +163,13 @@ public enum Lyrics: Equatable, Sendable {
         return (try? JSONDecoder().decode(String.self, from: Data(value.utf8))) ?? inner
     }
 
-    /// Насколько слово уже «загорелось», 0…1: плавно от своего начала, не дольше 0,6 с.
+    /// На сколько подсветка идёт впереди голоса: по караоке читают, чтобы подпевать, и слово должно загореться раньше, чем
+    /// прозвучит.
+    public static let lead = 0.45
+
+    /// Насколько слово уже «загорелось», 0…1: плавно от своего начала, не дольше 0,3 с.
     public static func wordProgress(start: Double, next: Double?, at position: Double) -> Double {
-        let length = min(max((next ?? start + 0.4) - start, 0.12), 0.6)
+        let length = min(max((next ?? start + 0.3) - start, 0.12), 0.3)
         return min(max((position - start) / length, 0), 1)
     }
 
