@@ -32,7 +32,7 @@ struct LyricsView: View {
 
     private func synced(_ lines: [Lyrics.Line], source: String) -> some View {
         TimelineView(.periodic(from: .now, by: model.nowPlaying?.playing == true ? 0.1 : 3600)) { context in
-            let current = model.nowPlaying?.position(at: context.date).flatMap { Lyrics.currentIndex(lines, at: $0) }
+            let current = model.nowPlaying?.position(at: context.date).flatMap { Lyrics.currentIndex(lines, at: $0 + Lyrics.lead) }
             ScrollViewReader { proxy in
                 scroll(.synced(lines), source: source) {
                     ForEach(lines.indices, id: \.self) { index in
@@ -53,7 +53,7 @@ struct LyricsView: View {
         ZStack(alignment: .leading) {
             if isCurrent, !line.words.isEmpty {
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: model.nowPlaying?.playing != true)) { context in
-                    text(karaoke(line, at: model.nowPlaying?.position(at: context.date) ?? line.time))
+                    text(karaoke(line, at: (model.nowPlaying?.position(at: context.date) ?? line.time) + Lyrics.lead))
                 }
             } else {
                 text(line.text.isEmpty ? "♪" : line.text)

@@ -101,8 +101,9 @@ final class LyricsTests: XCTestCase {
 
     func testWordLightsUpOverItsOwnTime() {
         XCTAssertEqual(Lyrics.wordProgress(start: 1, next: 1.4, at: 0.9), 0)
-        XCTAssertEqual(Lyrics.wordProgress(start: 1, next: 1.4, at: 1.2), 0.5, accuracy: 0.001)
-        XCTAssertEqual(Lyrics.wordProgress(start: 1, next: 9, at: 1.6), 1, accuracy: 0.001)
+        XCTAssertEqual(Lyrics.wordProgress(start: 1, next: 1.2, at: 1.1), 0.5, accuracy: 0.001)
+        XCTAssertEqual(Lyrics.wordProgress(start: 1, next: 9, at: 1.3), 1, accuracy: 0.001)
+        XCTAssertGreaterThan(Lyrics.lead, 0.3, "к моменту, когда слово звучит, оно уже горит целиком")
     }
 
     func testRejectedTextIsSkippedInAnyRecordAndService() {
