@@ -70,6 +70,7 @@ final class IslandViewModel: ObservableObject {
     let lyrics = LyricsModel()
     private(set) var isLyricsOpen = false
     let cleaner = CleanerModel()
+    let like = LikeModel()
     /// Свои виджеты для вкладки «Виджеты».
     weak var dock: SystemDockController?
     private var widgetsTask: Task<Void, Never>?
@@ -511,6 +512,13 @@ final class IslandViewModel: ObservableObject {
     private var showsLyrics: Bool { isLyricsOpen && presenter.mediaActive }
 
     private func updateSampling() {
+        // Сердечко — только у «Яндекс Музыки» и только пока плеер на экране.
+        if isListShown, presenter.mediaActive, !MacStatsModel.isScreenOff, let nowPlaying, let app = mediaSourceApp,
+           app.bundleIdentifier == LikeButton.bundleId {
+            like.show(pid: app.processIdentifier, title: nowPlaying.title)
+        } else {
+            like.stop()
+        }
         // Запрос — только за тем, что сейчас на экране: свёрнутый остров в сеть не ходит.
         if isListShown, showsLyrics, Settings.allowsLyrics, !MacStatsModel.isScreenOff, let nowPlaying { lyrics.show(nowPlaying) } else { lyrics.stop() }
         if isShowing(.mac) { mac.start { [weak self] in self?.isShowing(.mac) == true } }
