@@ -4,6 +4,7 @@ import TopbarCore
 /// Вкладка «Mac»: процессор, память, батарея, диск, сеть и программы, грузящие процессор. Что не прочиталось, — прочерк.
 struct MacTabView: View {
     @ObservedObject var stats: MacStatsModel
+    let onClean: () -> Void
 
     var body: some View {
         let s = stats.snapshot
@@ -18,6 +19,7 @@ struct MacTabView: View {
             }
             meter("Диск", s.disk.map { MacStats.diskText(free: $0.free) },
                   share: s.disk.map { 1 - Double($0.free) / Double($0.total) }, color: Color(white: 0.56))
+            row("Выгружено на диск", s.swap.map { Cleanup.sizeText($0) }, muted: true)
             row("Сеть", s.network.map { "↓ \(MacStats.rateText($0.down))   ↑ \(MacStats.rateText($0.up))" }, muted: true)
             Text("Грузят процессор").font(.system(size: 11)).foregroundStyle(Look.muted).padding(.top, 5)
             if let apps = s.apps {
@@ -25,6 +27,7 @@ struct MacTabView: View {
             } else {
                 row("—", nil)
             }
+            Button("Почистить…", action: onClean).buttonStyle(QuietButtonStyle(compact: true)).frame(maxWidth: .infinity).padding(.top, 6)
         }
         .font(.system(size: 12))
         .monospacedDigit()

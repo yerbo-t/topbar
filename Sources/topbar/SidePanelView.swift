@@ -11,31 +11,33 @@ struct SidePanelView: View {
         let m = IslandListLayout.self
         let layout = model.listLayout
         let hasPlayer = model.presenter.mediaActive
-        VStack(alignment: .leading, spacing: 0) {
-            if layout.limitsInPanel, !hasPlayer, let usage = model.usage { UsageRow(usage: usage, isStacked: true) }
-            if hasPlayer { PlayerView(model: model) }
-            if layout.limitsInPanel, hasPlayer, let usage = model.usage {
-                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.vertical, (m.limitsRule - 1) / 2)
-                UsageRow(usage: usage, isStacked: true)
-            }
-            if model.isLyricsOpen, hasPlayer {
-                LyricsView(model: model, lyrics: model.lyrics)
-                    .padding(.top, 10)
-                    .frame(height: m.tabsHeight + layout.tabHeight, alignment: .top)
-                    .clipped()
-            } else {
-                tabs
-                tabContent
-                    .frame(height: layout.tabHeight, alignment: .top)
-                    .clipped()
-            }
-            if showsCollapse {
-                HStack(spacing: 6) {
-                    Spacer()
-                    AwakeButton(model: model)
-                    Button("Свернуть") { model.collapse() }.buttonStyle(QuietButtonStyle(compact: true))
+        SidePanelContent(cleaner: model.cleaner) {
+            VStack(alignment: .leading, spacing: 0) {
+                if layout.limitsInPanel, !hasPlayer, let usage = model.usage { UsageRow(usage: usage, isStacked: true) }
+                if hasPlayer { PlayerView(model: model) }
+                if layout.limitsInPanel, hasPlayer, let usage = model.usage {
+                    Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1).padding(.vertical, (m.limitsRule - 1) / 2)
+                    UsageRow(usage: usage, isStacked: true)
                 }
-                .frame(height: m.collapseRow, alignment: .bottom)
+                if model.isLyricsOpen, hasPlayer {
+                    LyricsView(model: model, lyrics: model.lyrics)
+                        .padding(.top, 10)
+                        .frame(height: m.tabsHeight + layout.tabHeight, alignment: .top)
+                        .clipped()
+                } else {
+                    tabs
+                    tabContent
+                        .frame(height: layout.tabHeight, alignment: .top)
+                        .clipped()
+                }
+                if showsCollapse {
+                    HStack(spacing: 6) {
+                        Spacer()
+                        AwakeButton(model: model)
+                        Button("Свернуть") { model.collapse() }.buttonStyle(QuietButtonStyle(compact: true))
+                    }
+                    .frame(height: m.collapseRow, alignment: .bottom)
+                }
             }
         }
         .padding(m.sidePad)
@@ -78,7 +80,7 @@ struct SidePanelView: View {
                     IconsTabView(icons: icons, onPress: { model.pressPinned($0) }, onEdit: { model.onEditPins?() })
                 }
             case .mac:
-                MacTabView(stats: model.mac)
+                MacTabView(stats: model.mac) { model.openCleaner() }
             case .clipboard:
                 ClipboardTabView(clipboard: model.clipboard) { model.setClipboardEnabled(true) }
             case .widgets:
@@ -116,5 +118,15 @@ private struct IconsTabView: View {
         if !MenuBarItemsProvider.isTrusted { return "Чтобы видеть значки строки меню, нужен «Универсальный доступ»." }
         if icons.prefs.pinned.isEmpty { return "Закрепите значки булавкой — они встанут сюда." }
         return "Закреплённых значков сейчас нет в строке меню."
+    }
+}
+
+/// Открытый чистильщик занимает всю панель; отдельный вид следит за его состоянием.
+private struct SidePanelContent<Content: View>: View {
+    @ObservedObject var cleaner: CleanerModel
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if cleaner.state == .closed { content } else { CleanerView(cleaner: cleaner) }
     }
 }

@@ -69,6 +69,7 @@ final class IslandViewModel: ObservableObject {
     /// Текст играющей песни; открыт ли он, помнится до выхода из приложения.
     let lyrics = LyricsModel()
     private(set) var isLyricsOpen = false
+    let cleaner = CleanerModel()
     /// Свои виджеты для вкладки «Виджеты».
     weak var dock: SystemDockController?
     private var widgetsTask: Task<Void, Never>?
@@ -524,6 +525,22 @@ final class IslandViewModel: ObservableObject {
         }
     }
 
+    /// Старые сессии, которые не работают и не ждут, — кандидаты на закрытие; остальные и всё ими запущенное не трогаются.
+    func openCleaner() {
+        cleaner.open { [weak self] in
+            var result = CleanerModel.Sessions()
+            guard let self else { return result }
+            for session in self.presenter.sessions where session.pid > 1 {
+                if session.status == .done || session.status == .idle {
+                    result.idle.append((session.pid, "\(self.label(for: session).title) · \(session.project)"))
+                } else {
+                    result.busy.insert(session.pid)
+                }
+            }
+            return result
+        }
+    }
+
     func toggleLyrics() {
         isLyricsOpen.toggle()
         objectWillChange.send()
@@ -663,6 +680,7 @@ final class IslandViewModel: ObservableObject {
             ask = AskDraft(requestId: next.currentCardId)
         }
         recomputeLayout()
+        if next.mode != .list { cleaner.islandClosed() }
         if CommandLine.arguments.contains("--debug") {
             FileHandle.standardError.write(Data("[island] mode=\(next.mode) summary=\"\(next.summaryText)\" sessions=\(next.sessions.map { "\($0.project):\($0.status):\($0.hostApp ?? "-")" })\n".utf8))
         }
