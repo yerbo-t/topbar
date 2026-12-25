@@ -67,10 +67,12 @@ final class CleanupTests: XCTestCase {
         let list = [process(80, "/u/.local/bin/claude"), process(81, "node /b/typescript-language-server --stdio", parent: 80),
                     process(82, "node /lib/tsserver.js", parent: 81), process(90, "node /b/typescript-language-server --stdio")]
         XCTAssertEqual(Cleanup.groups(list, uid: 501, own: 999, busy: [80]).first?.processes.map(\.pid), [90])
+        XCTAssertEqual(Cleanup.groups(list, uid: 501, own: 999).first?.processes.map(\.pid), [90], "про эту сессию ничего не известно")
+        XCTAssertEqual(Cleanup.groups(list, uid: 501, own: 999, idle: [80]).first?.processes.map(\.pid), [81, 82, 90])
     }
 
     func testProductionServerAndBuildsAreNotDevServers() {
-        XCTAssertTrue(groups([process(95, "next-server (v16.5.1)"), process(96, "node /a/vite build"), process(97, "node /a/vite preview")]).isEmpty)
+        XCTAssertTrue(groups([process(95, "next-server (v16.5.1)", parent: 40), process(96, "node /a/vite build"), process(97, "node /a/vite preview")]).isEmpty)
     }
 
     func testContainerAgeCountsFromStopNotFromCreation() {

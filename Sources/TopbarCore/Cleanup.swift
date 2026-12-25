@@ -94,22 +94,34 @@ public enum Cleanup {
         return nil
     }
 
-    /// Забытые процессы по видам. `uid` — чей список: чужие и системные не трогаем. `busy` — процессы сессий Claude, которые
-    /// работают или ждут владельца: всё, что они запустили, не забытое.
-    public static func groups(_ processes: [Process], uid: UInt32, own: Int32, busy: Set<Int32> = []) -> [Group] {
+    /// Claude Code среди процессов: по имени программы или пути версии.
+    static func isClaude(_ process: Process) -> Bool {
+        let program = String(process.command.split(separator: " ").first ?? "")
+        return (program as NSString).lastPathComponent == "claude" || program.contains("/claude/versions/")
+            || process.command.contains("claude-code/cli.js")
+    }
+
+    /// Забытые процессы по видам. `uid` — чей список: чужие и системные не трогаем. Всё, что запустил живой Claude, не забытое,
+    /// кроме сессий из `idle` — про них точно известно, что они простаивают (`claude -p`, cron и ещё не присылавшие событий
+    /// topbar не видит). `busy` — работающие и ждущие.
+    public static func groups(_ processes: [Process], uid: UInt32, own: Int32, idle: Set<Int32> = [], busy: Set<Int32> = []) -> [Group] {
         let mine = processes.filter { $0.uid == uid && $0.pid > 1 && $0.pid != own }
         let parents = Dictionary(processes.map { ($0.pid, $0.parent) }) { a, _ in a }
+        let claudes = Set(processes.filter(isClaude).map(\.pid))
         func isUnderBusy(_ process: Process) -> Bool {
             var pid = process.pid
             for _ in 0..<32 where pid > 1 {
-                if busy.contains(pid) { return true }
+                if busy.contains(pid) || (claudes.contains(pid) && !idle.contains(pid)) { return true }
                 pid = parents[pid] ?? 0
             }
             return false
         }
         var kinds = Dictionary(mine.compactMap { p in kind(of: p).map { (p.pid, $0) } }) { a, _ in a }
         // `next-server` без `next dev` над ним — это `next start`, боевая сборка.
-        for process in mine where process.command.hasPrefix("next-server") && kinds[process.parent] == .devServer { kinds[process.pid] = .devServer }
+        // Осиротевший (`next dev` умер, родитель — система) тоже забытый.
+        for process in mine where process.command.hasPrefix("next-server") && (kinds[process.parent] == .devServer || process.parent == 1) {
+            kinds[process.pid] = .devServer
+        }
         return Kind.allCases.compactMap { kind in
             let members = mine.filter { kinds[$0.pid] == kind && !isUnderBusy($0) }
             let ids = Set(members.map(\.pid))
@@ -156,7 +168,6 @@ public enum Cleanup {
     public static let caches: [Cache] = [
         Cache(path: "Library/Caches/Dia", apps: ["company.thebrowser.dia"]),
         Cache(path: "Library/Caches/com.microsoft.VSCode.ShipIt", apps: ["com.microsoft.VSCode"]),
-        Cache(path: "Library/Caches/ms-playwright", apps: []),
         Cache(path: "Library/Caches/Homebrew", apps: []),
         Cache(path: "Library/Caches/lens-desktop-updater", apps: ["com.electron.kontena-lens"]),
         Cache(path: "Library/Caches/typeless-updater", apps: []),

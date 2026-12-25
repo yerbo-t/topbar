@@ -122,8 +122,10 @@ final class CleanerModel: ObservableObject {
     private nonisolated static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
 
     private nonisolated static func processList() async -> [Cleanup.Process]? {
+        // Время берём до запуска: `ps` считает возраст на своём старте, а на забитой машине идёт долго.
+        let asked = Date().timeIntervalSince1970
         let result = await run("/bin/ps", ["-A", "-o", "pid=,ppid=,uid=,etime=,command="])
-        let list = Cleanup.processes(ps: result.output, now: Date().timeIntervalSince1970)
+        let list = Cleanup.processes(ps: result.output, now: asked)
         return result.status == 0 && !list.isEmpty ? list : nil
     }
 
@@ -132,7 +134,8 @@ final class CleanerModel: ObservableObject {
     }
 
     private nonisolated static func groups(_ processes: [Cleanup.Process], _ sessions: Sessions) -> [Cleanup.Group] {
-        Cleanup.groups(processes, uid: getuid(), own: ProcessInfo.processInfo.processIdentifier, busy: sessions.busy)
+        Cleanup.groups(processes, uid: getuid(), own: ProcessInfo.processInfo.processIdentifier,
+                       idle: Set(sessions.idle.map(\.pid)), busy: sessions.busy)
     }
 
     private nonisolated static func scan(sessions: Sessions) async -> Findings? {
@@ -210,9 +213,13 @@ final class CleanerModel: ObservableObject {
         }
         if chosen.contains(.pnpm), await shell("pnpm store prune", limit: 300).status != 0 { problems.append("pnpm store prune не выполнился") }
         // Поимённо и без `-f` и `-v`: запущенный снова Docker не отдаст, тома остаются.
-        if chosen.contains(.containers), !found.containers.isEmpty,
-           await shell("docker rm \(found.containers.joined(separator: " "))", limit: 300).status != 0 {
-            problems.append("Не все контейнеры удалились")
+        if chosen.contains(.containers), !found.containers.isEmpty {
+            // Пока владелец читал, контейнер могли поднять и остановить снова — спрашиваем ещё раз.
+            let details = await shell("docker inspect -f '{{.Id}} {{.State.FinishedAt}} {{.Created}}' \(found.containers.joined(separator: " "))")
+            let stale = Cleanup.staleContainers(inspect: details.output, now: Date())
+            if !stale.isEmpty, await shell("docker rm \(stale.joined(separator: " "))", limit: 300).status != 0 {
+                problems.append("Не все контейнеры удалились")
+            }
         }
         return Summary(memory: freed, disk: freeSpace() - freeBefore, problems: problems)
     }
