@@ -20,6 +20,8 @@ final class CleanerModel: ObservableObject {
         var caches: [Cleanup.Cache] = []
         var hasPnpm = false
         var containers: [String] = []
+        /// Что проверить не удалось: пустая строка списка выглядела бы как «нечего чистить».
+        var notes: [String] = []
     }
 
     struct Summary: Equatable {
@@ -110,9 +112,8 @@ final class CleanerModel: ObservableObject {
         isConfirming = false
         state = .cleaning
         let chosen = selected, now = sessions()
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         Task {
-            let summary = await Self.execute(found: found, chosen: chosen, sessions: now, running: running)
+            let summary = await Self.execute(found: found, chosen: chosen, sessions: now)
             state = .done(summary)
         }
     }
@@ -156,17 +157,23 @@ final class CleanerModel: ObservableObject {
                 found.caches.append(cache)
             }
         }
-        found.hasPnpm = await shell("command -v pnpm").status == 0
-        let stopped = await shell("docker ps -aq --filter status=exited --filter status=created")
+        let shell = await shellEnvironment.get()
+        if !shell.isAnswered { found.notes.append("Оболочка не ответила — pnpm и Docker искал только в обычных местах.") }
+        let environment = shell.environment
+        // `which`, а не `pnpm --version`: заглушка corepack начала бы скачивать pnpm прямо при открытии списка.
+        found.hasPnpm = await tool("which", ["pnpm"], environment).status == 0
+        let stopped = await tool("docker", ["ps", "-aq", "--filter", "status=exited", "--filter", "status=created"], environment)
+        // 127 — программы нет вовсе, говорить не о чем.
+        if stopped.status != 0, stopped.status != 127 { found.notes.append("Docker не отвечает — контейнеры не проверял.") }
         let ids = stopped.output.split(whereSeparator: \.isNewline).filter { $0.allSatisfy(\.isHexDigit) }
         if stopped.status == 0, !ids.isEmpty {
-            let details = await shell("docker inspect -f '{{.Id}} {{.State.FinishedAt}} {{.Created}}' \(ids.joined(separator: " "))")
+            let details = await inspect(ids.map(String.init), environment)
             found.containers = Cleanup.staleContainers(inspect: details.output, now: Date())
         }
         return found
     }
 
-    private nonisolated static func execute(found: Findings, chosen: Set<Item>, sessions: Sessions, running: Set<String>) async -> Summary {
+    private nonisolated static func execute(found: Findings, chosen: Set<Item>, sessions: Sessions) async -> Summary {
         var problems: [String] = []
         let freeBefore = freeSpace()
         let memory = await memoryList()
@@ -198,10 +205,11 @@ final class CleanerModel: ObservableObject {
         if chosen.contains(.caches) {
             // Кто сейчас работает из папки кеша (скрытый браузер идущей проверки) или обновляется из неё.
             let commands = await processList()?.map(\.command)
+            let running = await MainActor.run { Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)) }
             for cache in found.caches {
-                let name = (cache.path as NSString).lastPathComponent, url = home.appendingPathComponent(cache.path)
+                let name = cache.name, url = home.appendingPathComponent(cache.path)
                 let isUsed = commands.map { list in
-                    list.contains { $0.contains(url.path + "/") || (name.hasSuffix("ShipIt") && $0.contains("/ShipIt")) }
+                    list.contains { $0.contains(url.path + "/") || (cache.path.hasSuffix("ShipIt") && $0.contains("/ShipIt")) }
                 } ?? true
                 if isUsed || cache.apps.contains(where: running.contains) {
                     problems.append("Кеш \(name) не тронут: им пользуется открытая программа, закройте её и повторите")
@@ -210,13 +218,15 @@ final class CleanerModel: ObservableObject {
                 }
             }
         }
-        if chosen.contains(.pnpm), await shell("pnpm store prune", limit: 300).status != 0 { problems.append("pnpm store prune не выполнился") }
+        let needsTools = chosen.contains(.pnpm) || chosen.contains(.containers)
+        let environment = needsTools ? await shellEnvironment.get().environment : [:]
+        if chosen.contains(.pnpm), await tool("pnpm", ["store", "prune"], environment, limit: 300).status != 0 { problems.append("pnpm store prune не выполнился") }
         // Поимённо и без `-f` и `-v`: запущенный снова Docker не отдаст, тома остаются.
         if chosen.contains(.containers), !found.containers.isEmpty {
             // Пока владелец читал, контейнер могли поднять и остановить снова — спрашиваем ещё раз.
-            let details = await shell("docker inspect -f '{{.Id}} {{.State.FinishedAt}} {{.Created}}' \(found.containers.joined(separator: " "))")
+            let details = await inspect(found.containers, environment)
             let stale = Cleanup.staleContainers(inspect: details.output, now: Date())
-            if !stale.isEmpty, await shell("docker rm \(stale.joined(separator: " "))", limit: 300).status != 0 {
+            if !stale.isEmpty, await tool("docker", ["rm"] + stale, environment, limit: 300).status != 0 {
                 problems.append("Не все контейнеры удалились")
             }
         }
@@ -245,13 +255,35 @@ final class CleanerModel: ObservableObject {
         return isClean
     }
 
-    private nonisolated static func shell(_ command: String, limit: Int = 30) async -> (status: Int32, output: String) {
-        // Через оболочку: у приложения из Finder нет путей Homebrew и pnpm.
-        await run("/bin/zsh", ["-lc", command], limit: limit)
+    /// Окружение, каким его видит владелец в терминале: у приложения из Finder нет `PATH`, а `pnpm` и `docker` часто прописаны
+    /// в `.zshrc`, поэтому оболочка запускается интерактивной. Запоминается: каждый запуск выполняет весь `.zshrc`.
+    private actor ShellEnvironment {
+        private var known: [String: String]?
+
+        /// `isAnswered` — оболочка ответила; иначе только обычные места, и в следующий раз спросим снова.
+        func get() async -> (environment: [String: String], isAnswered: Bool) {
+            if let known { return (known, true) }
+            let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+            let answer = await run(shell, ["-ilc", "/usr/bin/env"], limit: 15)
+            let result = Cleanup.toolEnvironment(env: answer.output, home: home.path)
+            if answer.status == 0 { known = result }
+            return (result, answer.status == 0)
+        }
+    }
+
+    private nonisolated static let shellEnvironment = ShellEnvironment()
+
+    private nonisolated static func tool(_ name: String, _ arguments: [String], _ environment: [String: String],
+                                         limit: Int = 30) async -> (status: Int32, output: String) {
+        await run("/usr/bin/env", [name] + arguments, extra: environment, limit: limit)
+    }
+
+    private nonisolated static func inspect(_ ids: [String], _ environment: [String: String]) async -> (status: Int32, output: String) {
+        await tool("docker", ["inspect", "-f", "{{.Id}} {{.State.FinishedAt}} {{.Created}}"] + ids, environment)
     }
 
     /// Ответ пишется во временный файл, а не в канал: канал держал бы и запущенный в фоне внук, и чтение не кончилось бы.
-    private nonisolated static func run(_ path: String, _ arguments: [String], limit: Int = 30) async -> (status: Int32, output: String) {
+    private nonisolated static func run(_ program: String, _ arguments: [String], extra: [String: String] = [:], limit: Int = 30) async -> (status: Int32, output: String) {
         await Task.detached(priority: .utility) {
             let out = FileManager.default.temporaryDirectory.appendingPathComponent("topbar-clean-" + UUID().uuidString)
             defer { try? FileManager.default.removeItem(at: out) }
@@ -259,10 +291,11 @@ final class CleanerModel: ObservableObject {
                 return (Int32(-1), "")
             }
             let process = Foundation.Process()
-            process.executableURL = URL(fileURLWithPath: path)
+            process.executableURL = URL(fileURLWithPath: program)
             process.arguments = arguments
             var environment = ProcessInfo.processInfo.environment
             environment["LC_ALL"] = "en_US.UTF-8"
+            environment.merge(extra) { _, new in new }
             process.environment = environment
             // У приложения из Finder рабочая папка — корень, а он только для чтения: `pnpm` пытался писать прямо туда.
             process.currentDirectoryURL = home

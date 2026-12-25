@@ -108,6 +108,20 @@ final class CleanupTests: XCTestCase {
         }
     }
 
+    func testToolEnvironmentTakesShellPathFirstAndUsualPlacesAfter() {
+        let found = Cleanup.toolEnvironment(env: "шум из .zshrc\nHOME=/u\nDOCKER_HOST=unix:///u/d.sock\nSECRET=x\nPATH=/u/.fnm/bin:/usr/bin:relative\n", home: "/u")
+        let path = found["PATH", default: ""].split(separator: ":")
+        XCTAssertEqual(path.first, "/u/.fnm/bin")
+        XCTAssertFalse(path.contains("relative"))
+        XCTAssertEqual(path.filter { $0 == "/usr/bin" }.count, 1)
+        XCTAssertEqual(found["DOCKER_HOST"], "unix:///u/d.sock")
+        XCTAssertNil(found["SECRET"], "из оболочки берётся только нужное")
+    }
+
+    func testToolEnvironmentWithoutShellAnswerStillHasUsualPlaces() {
+        XCTAssertTrue(Cleanup.toolEnvironment(env: "", home: "/u")["PATH", default: ""].contains("/opt/homebrew/bin"))
+    }
+
     func testTexts() {
         XCTAssertEqual(Cleanup.sizeText(5_476_000_000), "5,1 ГБ")
         XCTAssertEqual(Cleanup.sizeText(419_430_400), "400 МБ")
