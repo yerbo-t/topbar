@@ -205,7 +205,7 @@ final class CleanerModel: ObservableObject {
                     list.contains { $0.contains(url.path + "/") || (name.hasSuffix("ShipIt") && $0.contains("/ShipIt")) }
                 } ?? true
                 if isUsed || cache.apps.contains(where: running.contains) {
-                    problems.append("Пропущен кеш \(name): им пользуются")
+                    problems.append("Кеш \(name) не тронут: им пользуется открытая программа, закройте её и повторите")
                 } else if !empty(url) {
                     problems.append("Не всё удалилось в \(name)")
                 }
@@ -265,6 +265,8 @@ final class CleanerModel: ObservableObject {
             var environment = ProcessInfo.processInfo.environment
             environment["LC_ALL"] = "en_US.UTF-8"
             process.environment = environment
+            // У приложения из Finder рабочая папка — корень, а он только для чтения: `pnpm` пытался писать прямо туда.
+            process.currentDirectoryURL = home
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = file
             process.standardError = FileHandle.nullDevice
