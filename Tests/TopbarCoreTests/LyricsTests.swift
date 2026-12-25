@@ -39,6 +39,72 @@ final class LyricsTests: XCTestCase {
         XCTAssertEqual(Lyrics.best(records, duration: 200), .synced([.init(time: 1, text: "своя")]))
     }
 
+    private let file = """
+    version: '1.0'
+    metadata:
+      title: t
+    lines:
+    - text: раз два
+      start_ms: 1000
+      end_ms: 2000
+      words:
+      - text: 'раз '
+        start_ms: 1000
+      - text: два
+        start_ms: 1500
+    - text: it's
+      start_ms: 3000
+      words:
+      - text: 'it''s'
+        start_ms: 3000
+    - text: не сходится
+      start_ms: 4000
+      words:
+      - text: другое
+        start_ms: 4000
+    plain: |
+      раз два
+    """
+
+    func testReadsWordTimesFromLyricsfile() {
+        let lines = Lyrics.parseWords(file)
+        XCTAssertEqual(lines.map(\.time), [1, 3, 4])
+        XCTAssertEqual(lines[0].words, [.init(time: 1, text: "раз "), .init(time: 1.5, text: "два")])
+        XCTAssertEqual(lines[1].words.map(\.text), ["it's"])
+        XCTAssertEqual(lines[2].words, [], "слова не складываются в строку — строка без слов")
+    }
+
+    func testWordTimedRecordRanksAboveLineTimed() {
+        let words = Lyrics.Record(duration: 100, syncedLyrics: "[00:01.00] раз два", lyricsfile: file)
+        let lines = Lyrics.Record(duration: 100, syncedLyrics: "[00:01.00] раз два")
+        XCTAssertEqual(Lyrics.best([lines, words], duration: 100)?.rank, 3)
+        XCTAssertEqual(Lyrics.best([lines], duration: 100)?.rank, 2)
+    }
+
+    func testOtherVersionGivesOnlyPlainText() {
+        let records = [Lyrics.Record(duration: 300, plainLyrics: "слова", syncedLyrics: "[00:01.00] слова")]
+        XCTAssertNil(Lyrics.best(records, duration: 200))
+        XCTAssertEqual(Lyrics.anyPlain(records), .plain(["слова"]))
+    }
+
+    func testDropsForeignHeaderFromPlainText() {
+        XCTAssertEqual(Lyrics.plainText("Paroles de la chanson X par Y\r\nраз"), .plain(["раз"]))
+    }
+
+    func testTitleWithoutNotes() {
+        XCTAssertEqual(Lyrics.cleanTitle("Team (Young Bombs Remix)"), "Team")
+        XCTAssertEqual(Lyrics.cleanTitle("One Kiss feat. Someone"), "One Kiss")
+        XCTAssertEqual(Lyrics.cleanTitle("Song - 2011 Remaster"), "Song")
+        XCTAssertEqual(Lyrics.cleanTitle("(I Can't Get No) Satisfaction"), "(I Can't Get No) Satisfaction")
+        XCTAssertEqual(Lyrics.cleanTitle("Alive"), "Alive")
+    }
+
+    func testWordLightsUpOverItsOwnTime() {
+        XCTAssertEqual(Lyrics.wordProgress(start: 1, next: 1.4, at: 0.9), 0)
+        XCTAssertEqual(Lyrics.wordProgress(start: 1, next: 1.4, at: 1.2), 0.5, accuracy: 0.001)
+        XCTAssertEqual(Lyrics.wordProgress(start: 1, next: 9, at: 1.6), 1, accuracy: 0.001)
+    }
+
     func testFirstArtistOfAList() {
         XCTAssertEqual(Lyrics.firstArtist("Justice, The Weeknd, Gesaffelstein"), "Justice")
         XCTAssertEqual(Lyrics.firstArtist("Queen"), "Queen")

@@ -47,10 +47,11 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "keepsClipboard") }
     }
 
-    /// Владелец согласился отправлять название и исполнителя в lrclib.net за текстом песни.
+    /// Владелец согласился отправлять название и исполнителя за текстом песни в lrclib.net и lyrics.ovh. Ключ новый: прежнее согласие
+    /// было только на первую.
     static var allowsLyrics: Bool {
-        get { UserDefaults.standard.bool(forKey: "allowsLyrics") }
-        set { UserDefaults.standard.set(newValue, forKey: "allowsLyrics") }
+        get { UserDefaults.standard.bool(forKey: "allowsLyricsSources") }
+        set { UserDefaults.standard.set(newValue, forKey: "allowsLyricsSources") }
     }
 
     /// Вкладка левой панели острова, выбранная владельцем (`IslandTab`); nil — ещё не выбирал.
