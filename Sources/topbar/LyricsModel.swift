@@ -20,6 +20,8 @@ final class LyricsModel: ObservableObject {
     private var cache: [String: State] = [:]
     /// Служба попросила подождать (429): раньше этого её не спрашиваем. У каждой своя пауза.
     private let pauses = Pauses()
+    /// Тексты, отмеченные как чужие, по песне; до выхода из приложения.
+    private var rejected: [String: Set<String>] = [:]
 
     /// Без кеша и файлов на диске.
     private static let session: URLSession = {
@@ -38,11 +40,12 @@ final class LyricsModel: ObservableObject {
         task?.cancel()
         if let cached = cache[next] { state = cached; return }
         state = .loading
+        let skip = rejected[next] ?? []
         task = Task { [weak self, pauses] in
             let result: State
             var isFinal = true
             do {
-                let found = try await Self.find(title: track.title, artist: artist, duration: track.duration, pauses: pauses)
+                let found = try await Self.find(title: track.title, artist: artist, duration: track.duration, pauses: pauses, rejected: skip)
                 isFinal = found.isFinal
                 result = found.text.map { State.found($0, source: found.source) } ?? .missing
             } catch is Busy {
@@ -68,6 +71,22 @@ final class LyricsModel: ObservableObject {
         show(track)
     }
 
+    var hasRejected: Bool { rejected[key] != nil }
+
+    /// «Не тот»: этот текст у этой песни больше не показываем и ищем другой.
+    func reject(_ text: Lyrics, for track: NowPlaying) {
+        guard let fingerprint = text.fingerprint else { return }
+        rejected[key, default: []].insert(fingerprint)
+        cache[key] = nil
+        retry(track)
+    }
+
+    func restore(_ track: NowPlaying) {
+        rejected[key] = nil
+        cache[key] = nil
+        retry(track)
+    }
+
     private struct Busy: Error { var seconds: Double }
 
     private struct Found {
@@ -85,15 +104,16 @@ final class LyricsModel: ObservableObject {
     }
 
     /// Основная служба, а если у неё пусто или она не отвечает — запасная.
-    private nonisolated static func find(title: String, artist: String, duration: Double?, pauses: Pauses) async throws -> Found {
+    private nonisolated static func find(title: String, artist: String, duration: Double?, pauses: Pauses,
+                                        rejected: Set<String>) async throws -> Found {
         var primaryError: Error?
         do {
-            if let found = try await lrclib(title: title, artist: artist, duration: duration, pauses: pauses) { return found }
+            if let found = try await lrclib(title: title, artist: artist, duration: duration, pauses: pauses, rejected: rejected) { return found }
         } catch {
             primaryError = error
         }
         do {
-            if let text = try await ovh(title: title, artist: artist, pauses: pauses) {
+            if let text = try await ovh(title: title, artist: artist, pauses: pauses), !text.isRejected(rejected) {
                 return Found(text: text, source: "lyrics.ovh", isFinal: primaryError == nil)
             }
         } catch {
@@ -104,7 +124,8 @@ final class LyricsModel: ObservableObject {
         return Found(text: nil)
     }
 
-    private nonisolated static func lrclib(title: String, artist: String, duration: Double?, pauses: Pauses) async throws -> Found? {
+    private nonisolated static func lrclib(title: String, artist: String, duration: Double?, pauses: Pauses,
+                                          rejected: Set<String>) async throws -> Found? {
         var found: Lyrics?
         // Без исполнителя и с длительностью вне часа служба точный запрос отвергает: сразу к поиску.
         if !artist.isEmpty, duration.map({ (1...3600).contains($0) }) ?? true {
@@ -112,6 +133,7 @@ final class LyricsModel: ObservableObject {
             if let duration { exact.append(("duration", String(Int(duration.rounded())))) }
             if let data = try await get(lrclibURL("/api/get", exact), pauses) {
                 found = Lyrics.make(try JSONDecoder().decode(Lyrics.Record.self, from: data))
+                if found?.isRejected(rejected) == true { found = nil }
             }
         }
         // Слова со временем или «без слов» — лучше не найти.
@@ -127,7 +149,7 @@ final class LyricsModel: ObservableObject {
                 let records = try JSONDecoder().decode([Lyrics.Record].self, from: data)
                 others += records
                 // Точная запись уже есть — поиск нужен лишь за словами со временем, один раз.
-                if let better = Lyrics.best(records, duration: duration), better.rank > (found?.rank ?? -1) { found = better }
+                if let better = Lyrics.best(records, duration: duration, rejected: rejected), better.rank > (found?.rank ?? -1) { found = better }
             } catch {
                 // Уже найденное из-за сбоя дополнительного поиска не теряем, но и окончательным не считаем.
                 guard let found else { throw error }
@@ -135,7 +157,7 @@ final class LyricsModel: ObservableObject {
             }
             if found != nil { break }
         }
-        return (found ?? Lyrics.anyPlain(others)).map { Found(text: $0) }
+        return (found ?? Lyrics.anyPlain(others, rejected: rejected)).map { Found(text: $0) }
     }
 
     private nonisolated static func ovh(title: String, artist: String, pauses: Pauses) async throws -> Lyrics? {
