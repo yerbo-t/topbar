@@ -58,14 +58,21 @@ final class LikeModel: ObservableObject {
 
     /// Обходы окна — по одному и вне главного потока; отменённый прерывается на полпути.
     private actor Reader {
+        private typealias Found = (heart: AXUIElement, title: AXUIElement)
+        /// Последняя найденная кнопка: окно на другом рабочем столе «Универсальный доступ» не отдаёт, а однажды взятый элемент
+        /// остаётся рабочим.
+        private var remembered: (pid: pid_t, found: Found)?
+
         func read(pid: pid_t, title: String, press wanted: Bool?) async -> Bool? {
-            guard AXIsProcessTrusted(), let found = find(pid: pid, title: title), let current = isLiked(found.heart) else { return nil }
+            guard AXIsProcessTrusted(), let found = locate(pid: pid, title: title), let current = isLiked(found.heart) else { return nil }
             guard let wanted, current != wanted else { return current }
             // Пока обходили окно, трек мог смениться, а кнопки те же: перед нажатием название читается ещё раз.
             guard label(found.title, role: kAXStaticTextRole) == title,
                   AXUIElementPerformAction(found.heart, kAXPressAction as CFString) == .success else { return current }
             try? await Task.sleep(nanoseconds: 600_000_000)
-            return find(pid: pid, title: title).flatMap { isLiked($0.heart) }
+            // Не видно, что нажалось, — кнопку убираем: по устаревшему значению второе нажатие сняло бы лайк.
+            let after = locate(pid: pid, title: title).flatMap { isLiked($0.heart) }
+            return after == wanted ? after : nil
         }
 
         private func value(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
@@ -83,11 +90,25 @@ final class LikeModel: ObservableObject {
             return names.compactMap { value(element, $0) as? String }.first { !$0.isEmpty }
         }
 
-        private func find(pid: pid_t, title: String) -> (heart: AXUIElement, title: AXUIElement)? {
+        /// Ищет в окне; окна нет — берёт запомненную, если в ней всё ещё название этого трека.
+        private func locate(pid: pid_t, title: String) -> Found? {
             let app = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(app, 1)
             // Electron строит дерево страницы, только когда его об этом попросили.
             AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+            let windows = (value(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+            if !windows.isEmpty {
+                let found = find(app, windows, title: title)
+                if let found { remembered = (pid, found) }
+                return found
+            }
+            guard let remembered, remembered.pid == pid,
+                  label(remembered.found.title, role: kAXStaticTextRole) == title,
+                  label(remembered.found.heart, role: kAXCheckBoxRole) == "Нравится" else { return nil }
+            return remembered.found
+        }
+
+        private func find(_ app: AXUIElement, _ windows: [AXUIElement], title: String) -> Found? {
             var controls: [LikeButton.Control] = [], elements: [AXUIElement] = [], seen = 0
             // Срок на обход: у зависшего приложения каждый вопрос ждал бы своё, а вопросов тысячи.
             let deadline = Date().addingTimeInterval(3)
@@ -105,7 +126,7 @@ final class LikeModel: ObservableObject {
                     walk(child, path + [index])
                 }
             }
-            for (index, window) in ((value(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []).enumerated() { walk(window, [index]) }
+            for (index, window) in windows.enumerated() { walk(window, [index]) }
             guard Date() < deadline, !Task.isCancelled else { return nil }
             return LikeButton.find(in: controls, title: title).map { (elements[$0.heart], elements[$0.title]) }
         }
