@@ -17,18 +17,19 @@ public enum Cleanup {
     }
 
     public enum Kind: String, CaseIterable, Sendable {
-        case typeCheck, headlessBrowser, devServer
+        case typeCheck, typeCheckLive, headlessBrowser, devServer
 
         public var title: String {
             switch self {
             case .typeCheck: return "Проверки TypeScript"
+            case .typeCheckLive: return "TypeScript открытых сессий"
             case .headlessBrowser: return "Скрытые браузеры"
             case .devServer: return "Dev-серверы"
             }
         }
 
-        /// Dev-сервер может быть нужен прямо сейчас — его отмечает владелец.
-        public var isSelectedByDefault: Bool { self != .devServer }
+        /// Dev-сервер и проверки типов открытых сессий могут быть нужны прямо сейчас — их отмечает владелец.
+        public var isSelectedByDefault: Bool { self != .devServer && self != .typeCheckLive }
     }
 
     /// Найденное одного вида: процессы вместе с теми, кого они запустили.
@@ -123,7 +124,12 @@ public enum Cleanup {
             kinds[process.pid] = .devServer
         }
         return Kind.allCases.compactMap { kind in
-            let members = mine.filter { kinds[$0.pid] == kind && !isUnderBusy($0) }
+            // Проверки типов у открытых сессий — отдельной строкой (память держат они, а решает владелец); остальное, что
+            // запустил живой Claude, не показывается вовсе.
+            let members = mine.filter { process in
+                kind == .typeCheckLive ? kinds[process.pid] == .typeCheck && isUnderBusy(process)
+                    : kinds[process.pid] == kind && !isUnderBusy(process)
+            }
             let ids = Set(members.map(\.pid))
             var roots = members.filter { !ids.contains($0.parent) }
             var found = members

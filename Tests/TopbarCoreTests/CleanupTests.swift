@@ -63,12 +63,18 @@ final class CleanupTests: XCTestCase {
         XCTAssertFalse(Cleanup.isSame(was, process(70, "node /a/other", age: 500)))
     }
 
-    func testEverythingOfAWorkingSessionIsLeftAlone() {
+    func testTypeChecksOfAnOpenSessionAreOfferedSeparatelyAndUnchecked() {
         let list = [process(80, "/u/.local/bin/claude"), process(81, "node /b/typescript-language-server --stdio", parent: 80),
-                    process(82, "node /lib/tsserver.js", parent: 81), process(90, "node /b/typescript-language-server --stdio")]
-        XCTAssertEqual(Cleanup.groups(list, uid: 501, own: 999, busy: [80]).first?.processes.map(\.pid), [90])
-        XCTAssertEqual(Cleanup.groups(list, uid: 501, own: 999).first?.processes.map(\.pid), [90], "про эту сессию ничего не известно")
-        XCTAssertEqual(Cleanup.groups(list, uid: 501, own: 999, idle: [80]).first?.processes.map(\.pid), [81, 82, 90])
+                    process(82, "node /lib/tsserver.js", parent: 81), process(90, "node /b/typescript-language-server --stdio"),
+                    process(83, "node /a/vite", parent: 80)]
+        func pids(_ found: [Cleanup.Group], _ kind: Cleanup.Kind) -> [Int32]? { found.first { $0.kind == kind }?.processes.map(\.pid) }
+        let busy = Cleanup.groups(list, uid: 501, own: 999, busy: [80])
+        XCTAssertEqual(pids(busy, .typeCheck), [90])
+        XCTAssertEqual(pids(busy, .typeCheckLive), [81, 82])
+        XCTAssertNil(pids(busy, .devServer), "прочее, запущенное работающей сессией, не предлагается")
+        XCTAssertFalse(Cleanup.Kind.typeCheckLive.isSelectedByDefault)
+        XCTAssertEqual(pids(Cleanup.groups(list, uid: 501, own: 999), .typeCheckLive), [81, 82], "про сессию ничего не известно")
+        XCTAssertEqual(pids(Cleanup.groups(list, uid: 501, own: 999, idle: [80]), .typeCheck), [81, 82, 90])
     }
 
     func testProductionServerAndBuildsAreNotDevServers() {

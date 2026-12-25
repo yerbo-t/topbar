@@ -37,7 +37,9 @@ struct CleanerView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     heading("ПАМЯТЬ")
                     ForEach(found.groups) { group in
-                        row(.processes(group.kind), group.kind.title, "\(group.count) шт · старейший \(Cleanup.ageText(group.oldestAge))",
+                        row(.processes(group.kind), group.kind.title,
+                            group.kind == .typeCheckLive ? "\(group.count) шт · сессии не закроются, но проверка типов может не подняться до их перезапуска"
+                                : "\(group.count) шт · старейший \(Cleanup.ageText(group.oldestAge))",
                             Cleanup.sizeText(found.groupBytes[group.kind] ?? 0))
                     }
                     if !found.sessions.isEmpty {
@@ -94,7 +96,7 @@ struct CleanerView: View {
                     .foregroundStyle(isOn ? Color(red: 0.35, green: 0.65, blue: 1.0) : Look.muted)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.system(size: 12)).lineLimit(1)
-                    Text(subtitle).font(.system(size: 10.5)).foregroundStyle(Look.muted).lineLimit(2)
+                    Text(subtitle).font(.system(size: 10.5)).foregroundStyle(Look.muted).lineLimit(4).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
                 Text(size).font(.system(size: 12, weight: .semibold)).monospacedDigit().fixedSize()
