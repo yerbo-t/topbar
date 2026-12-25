@@ -8,7 +8,7 @@ struct LyricsView: View {
 
     var body: some View {
         if !Settings.allowsLyrics {
-            note("Чтобы найти текст, название песни, исполнитель и длительность уйдут в lrclib.net, а если там пусто — в lyrics.ovh.", button: "Согласен") { model.allowLyrics() }
+            note("Чтобы найти текст, название песни, исполнитель и длительность уйдут в lrclib.net, а если там пусто или не отвечает — в lyrics.ovh.", button: "Согласен") { model.allowLyrics() }
         } else {
             switch lyrics.state {
             case .loading: note("Ищу текст…")
@@ -47,7 +47,8 @@ struct LyricsView: View {
 
     /// Текущая строка крупнее за счёт масштаба, а не кегля: кегль переносил бы слова и дёргал строки.
     private func row(_ line: Lyrics.Line, isCurrent: Bool, isPast: Bool) -> some View {
-        Group {
+        // Постоянный контейнер: с `Group` строка при смене ветки заменялась бы, и увеличение шло бы скачком.
+        ZStack(alignment: .leading) {
             if isCurrent, !line.words.isEmpty {
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: model.nowPlaying?.playing != true)) { context in
                     text(karaoke(line, at: model.nowPlaying?.position(at: context.date) ?? line.time))

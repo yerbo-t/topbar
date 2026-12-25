@@ -18,8 +18,8 @@ final class LyricsModel: ObservableObject {
     private var task: Task<Void, Never>?
     /// Уже найденное, пока приложение работает: обратно переключённый трек не грузится заново.
     private var cache: [String: State] = [:]
-    /// Служба попросила подождать (429): раньше этого не спрашиваем.
-    private var waitUntil = Date.distantPast
+    /// Служба попросила подождать (429): раньше этого её не спрашиваем. У каждой своя пауза.
+    private let pauses = Pauses()
 
     /// Без кеша и файлов на диске.
     private static let session: URLSession = {
@@ -38,16 +38,14 @@ final class LyricsModel: ObservableObject {
         task?.cancel()
         if let cached = cache[next] { state = cached; return }
         state = .loading
-        guard Date() >= waitUntil else { state = .failed("Служба просит подождать."); return }
-        task = Task { [weak self] in
+        task = Task { [weak self, pauses] in
             let result: State
             var isFinal = true
             do {
-                let found = try await Self.find(title: track.title, artist: artist, duration: track.duration)
+                let found = try await Self.find(title: track.title, artist: artist, duration: track.duration, pauses: pauses)
                 isFinal = found.isFinal
                 result = found.text.map { State.found($0, source: found.source) } ?? .missing
-            } catch let error as Busy {
-                self?.waitUntil = Date().addingTimeInterval(error.seconds)
+            } catch is Busy {
                 result = .failed("Служба просит подождать.")
             } catch {
                 result = .failed("Не получилось загрузить: \(error.localizedDescription)")
@@ -78,58 +76,69 @@ final class LyricsModel: ObservableObject {
         var isFinal = true
     }
 
+    /// Паузы служб: читаются и пишутся из фоновых задач.
+    private actor Pauses {
+        private var until: [String: Date] = [:]
+        func check(_ host: String) throws { if let date = until[host], date > Date() { throw Busy(seconds: date.timeIntervalSinceNow) } }
+        // Час — потолок: ответ «подождите 1e9 секунд» не должен отключать тексты до перезапуска.
+        func set(_ host: String, _ seconds: Double) { until[host] = Date().addingTimeInterval(min(max(seconds, 1), 3600)) }
+    }
+
     /// Основная служба, а если у неё пусто или она не отвечает — запасная.
-    private nonisolated static func find(title: String, artist: String, duration: Double?) async throws -> Found {
+    private nonisolated static func find(title: String, artist: String, duration: Double?, pauses: Pauses) async throws -> Found {
         var primaryError: Error?
         do {
-            if let text = try await lrclib(title: title, artist: artist, duration: duration) { return Found(text: text) }
-        } catch let error as Busy {
-            throw error
+            if let found = try await lrclib(title: title, artist: artist, duration: duration, pauses: pauses) { return found }
         } catch {
             primaryError = error
         }
         do {
-            if let text = try await ovh(title: title, artist: artist) {
+            if let text = try await ovh(title: title, artist: artist, pauses: pauses) {
                 return Found(text: text, source: "lyrics.ovh", isFinal: primaryError == nil)
             }
-        } catch let error as Busy {
-            throw error
         } catch {
-            throw primaryError ?? error
+            // Основная ответила «пусто», а запасная молчит — это «текста нет», но не окончательное.
+            if primaryError == nil { return Found(text: nil, isFinal: false) }
         }
         if let primaryError { throw primaryError }
         return Found(text: nil)
     }
 
-    private nonisolated static func lrclib(title: String, artist: String, duration: Double?) async throws -> Lyrics? {
+    private nonisolated static func lrclib(title: String, artist: String, duration: Double?, pauses: Pauses) async throws -> Found? {
         var found: Lyrics?
         // Без исполнителя и с длительностью вне часа служба точный запрос отвергает: сразу к поиску.
         if !artist.isEmpty, duration.map({ (1...3600).contains($0) }) ?? true {
             var exact = [("track_name", title), ("artist_name", artist)]
             if let duration { exact.append(("duration", String(Int(duration.rounded())))) }
-            if let data = try await get(lrclibURL("/api/get", exact)) {
+            if let data = try await get(lrclibURL("/api/get", exact), pauses) {
                 found = Lyrics.make(try JSONDecoder().decode(Lyrics.Record.self, from: data))
             }
         }
         // Слова со временем или «без слов» — лучше не найти.
-        if let found, found.rank == 3 || found == .instrumental { return found }
+        if let found, found.rank == 3 || found == .instrumental { return Found(text: found) }
         let first = Lyrics.firstArtist(artist), clean = Lyrics.cleanTitle(title)
         var queries = [(title, artist)]
         if first != artist { queries.append((title, first)) }
         if clean != title { queries.append((clean, first)) }
         var others: [Lyrics.Record] = []
         for (name, singer) in queries {
-            guard let data = try await get(lrclibURL("/api/search", [("track_name", name), ("artist_name", singer)])) else { continue }
-            let records = try JSONDecoder().decode([Lyrics.Record].self, from: data)
-            others += records
-            // Точная запись уже есть — поиск нужен лишь за словами со временем, один раз.
-            if let better = Lyrics.best(records, duration: duration), better.rank > (found?.rank ?? -1) { found = better }
+            do {
+                guard let data = try await get(lrclibURL("/api/search", [("track_name", name), ("artist_name", singer)]), pauses) else { continue }
+                let records = try JSONDecoder().decode([Lyrics.Record].self, from: data)
+                others += records
+                // Точная запись уже есть — поиск нужен лишь за словами со временем, один раз.
+                if let better = Lyrics.best(records, duration: duration), better.rank > (found?.rank ?? -1) { found = better }
+            } catch {
+                // Уже найденное из-за сбоя дополнительного поиска не теряем, но и окончательным не считаем.
+                guard let found else { throw error }
+                return Found(text: found, isFinal: false)
+            }
             if found != nil { break }
         }
-        return found ?? Lyrics.anyPlain(others)
+        return (found ?? Lyrics.anyPlain(others)).map { Found(text: $0) }
     }
 
-    private nonisolated static func ovh(title: String, artist: String) async throws -> Lyrics? {
+    private nonisolated static func ovh(title: String, artist: String, pauses: Pauses) async throws -> Lyrics? {
         guard !artist.isEmpty else { return nil }
         let first = Lyrics.firstArtist(artist), clean = Lyrics.cleanTitle(title)
         var allowed = CharacterSet.urlPathAllowed
@@ -138,7 +147,7 @@ final class LyricsModel: ObservableObject {
             guard let singer = first.addingPercentEncoding(withAllowedCharacters: allowed),
                   let song = name.addingPercentEncoding(withAllowedCharacters: allowed),
                   let url = URL(string: "https://api.lyrics.ovh/v1/\(singer)/\(song)"),
-                  let data = try await get(url) else { continue }
+                  let data = try await get(url, pauses) else { continue }
             if let text = Lyrics.plainText(try JSONDecoder().decode([String: String].self, from: data)["lyrics"] ?? "") { return text }
         }
         return nil
@@ -153,13 +162,18 @@ final class LyricsModel: ObservableObject {
     }
 
     /// nil — такой записи нет (404).
-    private nonisolated static func get(_ url: URL) async throws -> Data? {
+    private nonisolated static func get(_ url: URL, _ pauses: Pauses) async throws -> Data? {
+        let host = url.host ?? ""
+        try await pauses.check(host)
         let (data, response) = try await session.data(from: url)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         switch http.statusCode {
         case 200: return data
         case 404: return nil
-        case 429: throw Busy(seconds: http.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 60)
+        case 429:
+            let seconds = http.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 60
+            await pauses.set(host, seconds)
+            throw Busy(seconds: seconds)
         default: throw URLError(.badServerResponse)
         }
     }
