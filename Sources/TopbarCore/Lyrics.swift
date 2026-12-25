@@ -57,7 +57,8 @@ public enum Lyrics: Equatable, Sendable {
     }
 
     /// Владелец отметил такой текст как чужой.
-    public func isRejected(_ rejected: Set<String>) -> Bool { fingerprint.map(rejected.contains) ?? false }
+    /// После «не тот» и «без слов» не ответ: иначе оно перекрыло бы другие тексты, а вернуть прежний было бы нечем.
+    public func isRejected(_ rejected: Set<String>) -> Bool { !rejected.isEmpty && (fingerprint.map(rejected.contains) ?? true) }
 
     /// Запись без единой строки — то же, что отсутствие записи.
     public static func make(_ record: Record) -> Lyrics? {

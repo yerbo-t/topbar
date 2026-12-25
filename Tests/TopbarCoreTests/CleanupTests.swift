@@ -77,6 +77,14 @@ final class CleanupTests: XCTestCase {
         XCTAssertEqual(pids(Cleanup.groups(list, uid: 501, own: 999, idle: [80]), .typeCheck), [81, 82, 90])
     }
 
+    func testSessionThatStartedWorkingKeepsItsTypeChecksUnlessThatRowIsChosen() {
+        let list = [process(80, "/u/.local/bin/claude"), process(81, "node /b/typescript-language-server --stdio", parent: 80)]
+        let whenIdle = Cleanup.groups(list, uid: 501, own: 999, idle: [80]), whenBusy = Cleanup.groups(list, uid: 501, own: 999, busy: [80])
+        XCTAssertTrue(Cleanup.stillWanted(whenIdle, fresh: whenBusy, chosen: [.typeCheck]).isEmpty)
+        XCTAssertEqual(Cleanup.stillWanted(whenBusy, fresh: whenBusy, chosen: [.typeCheckLive]).map(\.pid), [81])
+        XCTAssertEqual(Cleanup.stillWanted(whenBusy, fresh: whenIdle, chosen: [.typeCheckLive]).map(\.pid), [81])
+    }
+
     func testProductionServerAndBuildsAreNotDevServers() {
         XCTAssertTrue(groups([process(95, "next-server (v16.5.1)", parent: 40), process(96, "node /a/vite build"), process(97, "node /a/vite preview")]).isEmpty)
     }

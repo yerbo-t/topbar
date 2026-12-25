@@ -144,6 +144,15 @@ public enum Cleanup {
         }
     }
 
+    /// Что из отмеченного всё ещё можно закрыть по свежему списку. Сессия, взявшаяся за работу, переносит свои проверки в
+    /// `typeCheckLive` — без отметки той строки их не трогаем; освободившаяся переносит обратно, и это уже согласованное.
+    public static func stillWanted(_ shown: [Group], fresh: [Group], chosen: Set<Kind>) -> [Process] {
+        var allowed = chosen
+        if chosen.contains(.typeCheckLive) { allowed.insert(.typeCheck) }
+        let alive = Set(fresh.filter { allowed.contains($0.kind) }.flatMap(\.processes).map(\.pid))
+        return shown.filter { chosen.contains($0.kind) }.flatMap(\.processes).filter { alive.contains($0.pid) }
+    }
+
     /// Тот же процесс, что в списке: номер, команда и время запуска (номер мог достаться новому).
     public static func isSame(_ was: Process, _ now: Process) -> Bool {
         was.pid == now.pid && was.command == now.command && was.uid == now.uid && abs(was.started - now.started) < 3

@@ -173,9 +173,8 @@ final class CleanerModel: ObservableObject {
         var freed: UInt64 = 0
         // Список заново: пока владелец читал, сессия могла взяться за дело, а номер процесса — достаться другому.
         if let now = await processList() {
-            var wanted = found.groups.filter { chosen.contains(.processes($0.kind)) }.flatMap(\.processes)
-            let still = Set(groups(now, sessions).flatMap(\.processes).map(\.pid))
-            wanted = wanted.filter { still.contains($0.pid) }
+            let kinds = Set(chosen.compactMap { if case .processes(let kind) = $0 { kind } else { nil } })
+            var wanted = Cleanup.stillWanted(found.groups, fresh: groups(now, sessions), chosen: kinds)
             let idle = Set(sessions.idle.map(\.pid))
             wanted += found.sessions.filter { chosen.contains(.session($0.id)) && idle.contains($0.id) }.map(\.process)
             let skipped = found.sessions.filter { chosen.contains(.session($0.id)) && !idle.contains($0.id) }.count

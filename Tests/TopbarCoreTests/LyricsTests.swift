@@ -114,6 +114,12 @@ final class LyricsTests: XCTestCase {
         XCTAssertEqual(Lyrics.plainText("чужие слова")?.isRejected(rejected), true, "тот же текст без знаков и времени")
     }
 
+    func testAfterRejectionInstrumentalIsNotAnAnswer() {
+        let records = [Lyrics.Record(duration: 100, instrumental: true)]
+        XCTAssertEqual(Lyrics.best(records, duration: 100), .instrumental)
+        XCTAssertNil(Lyrics.best(records, duration: 100, rejected: ["чужие"]))
+    }
+
     func testFirstArtistOfAList() {
         XCTAssertEqual(Lyrics.firstArtist("Justice, The Weeknd, Gesaffelstein"), "Justice")
         XCTAssertEqual(Lyrics.firstArtist("Queen"), "Queen")
