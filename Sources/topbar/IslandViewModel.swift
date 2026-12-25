@@ -173,6 +173,8 @@ final class IslandViewModel: ObservableObject {
             nowPlaying = nil
         }
         updateMediaActive()
+        // Новый трек при раскрытом списке: сердечко ищется заново.
+        updateSampling()
     }
 
     private func applyArtwork(_ update: ArtworkUpdate) {
