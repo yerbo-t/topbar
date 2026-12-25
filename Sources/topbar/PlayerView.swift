@@ -19,7 +19,8 @@ struct PlayerView: View {
                     control("forward.fill", size: 15, label: "Следующий") { model.mediaNext() }
                     Spacer(minLength: 0)
                 }
-                // Кнопка с краю поверх ряда: три кнопки плеера остаются по середине.
+                // Кнопки с краёв поверх ряда: три кнопки плеера остаются по середине.
+                .overlay(alignment: .leading) { HeartButton(like: model.like, title: np.title) }
                 .overlay(alignment: .trailing) {
                     Button("Текст") { model.toggleLyrics() }
                         .buttonStyle(QuietButtonStyle(compact: true, isOn: model.isLyricsOpen))
@@ -38,6 +39,27 @@ struct PlayerView: View {
         }
         .buttonStyle(PlayerButtonStyle())
         .accessibilityLabel(label)
+    }
+}
+
+/// Сердечко напротив «Текст»: закрашено, если трек уже нравится. Нет кнопки — значит, этот плеер не умеет.
+struct HeartButton: View {
+    @ObservedObject var like: LikeModel
+    let title: String
+
+    var body: some View {
+        if let state = like.state, state.title == title {
+            Button { like.toggle() } label: {
+                Image(systemName: state.isLiked ? "heart.fill" : "heart")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(state.isLiked ? Color(red: 1, green: 0.32, blue: 0.36) : .white)
+                    .frame(width: 34, height: 30)
+            }
+            .buttonStyle(PlayerButtonStyle())
+            .accessibilityLabel("Нравится")
+            .accessibilityAddTraits(state.isLiked ? .isSelected : [])
+            .help(state.isLiked ? "Убрать из понравившихся" : "Нравится")
+        }
     }
 }
 
