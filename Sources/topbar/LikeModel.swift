@@ -72,6 +72,8 @@ final class LikeModel: ObservableObject {
             try? await Task.sleep(nanoseconds: 600_000_000)
             // Не видно, что нажалось, — кнопку убираем: по устаревшему значению второе нажатие сняло бы лайк.
             let after = locate(pid: pid, title: title).flatMap { isLiked($0.heart) }
+            // Забываем и кнопку: иначе следующий опрос вернул бы её с тем же устаревшим значением.
+            if after != wanted { remembered = nil }
             return after == wanted ? after : nil
         }
 
