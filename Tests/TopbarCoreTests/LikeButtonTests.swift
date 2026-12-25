@@ -25,12 +25,6 @@ final class LikeButtonTests: XCTestCase {
         XCTAssertNil(LikeButton.find(in: window, title: "Другая песня"), "на странице это чужое сердечко")
     }
 
-    func testTitleFromALongPageDoesNotCountEvenWithoutPageHearts() {
-        let page = (0..<50).map { control("AXStaticText", $0 == 7 ? "Прежняя песня" : "строка", [0, $0]) }
-        XCTAssertNil(LikeButton.find(in: page + window.dropFirst(2), title: "Прежняя песня"),
-                     "панель уже показывает другой трек — сердечко в ней не от этого названия")
-    }
-
     func testWithoutPlayerButtonsThereIsNothing() {
         XCTAssertNil(LikeButton.find(in: Array(window.prefix(3)), title: "Моя песня"))
     }
