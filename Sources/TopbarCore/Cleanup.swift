@@ -176,39 +176,52 @@ public enum Cleanup {
 
     /// Папки кешей под домашней: содержимое пересоздаётся само. `apps` — пока такая программа запущена, её папку не трогаем.
     public struct Cache: Equatable, Sendable {
+        /// Как назвать в списке: по имени папки «Profiles» или «com.operasoftware.Opera» не понять, что удаляется.
+        public var name: String
         public var path: String
         public var apps: [String]
     }
 
     public static let caches: [Cache] = [
         // Браузеры. Safari здесь нет: его кеш система чужим программам не отдаёт.
-        Cache(path: "Library/Caches/Dia", apps: ["company.thebrowser.dia"]),
-        Cache(path: "Library/Caches/Google/Chrome", apps: ["com.google.Chrome"]),
-        Cache(path: "Library/Caches/Firefox/Profiles", apps: ["org.mozilla.firefox"]),
-        Cache(path: "Library/Caches/Microsoft Edge", apps: ["com.microsoft.edgemac"]),
-        Cache(path: "Library/Caches/BraveSoftware/Brave-Browser", apps: ["com.brave.Browser"]),
-        Cache(path: "Library/Caches/company.thebrowser.Browser", apps: ["company.thebrowser.Browser"]),
-        Cache(path: "Library/Caches/Yandex/YandexBrowser", apps: ["ru.yandex.desktop.yandex-browser"]),
-        Cache(path: "Library/Caches/com.operasoftware.Opera", apps: ["com.operasoftware.Opera"]),
-        Cache(path: "Library/Caches/Vivaldi", apps: ["com.vivaldi.Vivaldi"]),
+        Cache(name: "Dia", path: "Library/Caches/Dia", apps: ["company.thebrowser.dia"]),
+        Cache(name: "Chrome", path: "Library/Caches/Google/Chrome", apps: ["com.google.Chrome"]),
+        Cache(name: "Firefox", path: "Library/Caches/Firefox/Profiles", apps: ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly"]),
+        Cache(name: "Edge", path: "Library/Caches/Microsoft Edge", apps: ["com.microsoft.edgemac"]),
+        Cache(name: "Brave", path: "Library/Caches/BraveSoftware/Brave-Browser", apps: ["com.brave.Browser"]),
+        Cache(name: "Arc", path: "Library/Caches/company.thebrowser.Browser", apps: ["company.thebrowser.Browser"]),
+        Cache(name: "Arc", path: "Library/Caches/Arc", apps: ["company.thebrowser.Browser"]),
+        Cache(name: "Яндекс Браузер", path: "Library/Caches/Yandex/YandexBrowser", apps: ["ru.yandex.desktop.yandex-browser"]),
+        Cache(name: "Opera", path: "Library/Caches/com.operasoftware.Opera", apps: ["com.operasoftware.Opera"]),
+        Cache(name: "Vivaldi", path: "Library/Caches/Vivaldi", apps: ["com.vivaldi.Vivaldi"]),
         // Обновления программ и пакеты.
-        Cache(path: "Library/Caches/com.microsoft.VSCode.ShipIt", apps: ["com.microsoft.VSCode"]),
-        Cache(path: "Library/Caches/Homebrew", apps: []),
-        Cache(path: "Library/Caches/lens-desktop-updater", apps: ["com.electron.kontena-lens"]),
-        Cache(path: "Library/Caches/typeless-updater", apps: []),
-        Cache(path: ".npm/_cacache", apps: []),
+        Cache(name: "обновление VS Code", path: "Library/Caches/com.microsoft.VSCode.ShipIt", apps: ["com.microsoft.VSCode"]),
+        Cache(name: "Homebrew", path: "Library/Caches/Homebrew", apps: []),
+        Cache(name: "обновление Lens", path: "Library/Caches/lens-desktop-updater", apps: ["com.electron.kontena-lens"]),
+        Cache(name: "обновление Typeless", path: "Library/Caches/typeless-updater", apps: []),
+        Cache(name: "npm", path: ".npm/_cacache", apps: []),
     ]
 
-    /// Где искать `pnpm` и `docker`: `PATH` из оболочки владельца (разбор вывода `env`), за ним обычные места установки —
-    /// на случай, если оболочка не ответила.
-    public static func searchPath(env output: String, home: String) -> String {
-        let shell = output.split(whereSeparator: \.isNewline).last { $0.hasPrefix("PATH=") }
-            .map { $0.dropFirst(5).split(separator: ":").map(String.init) } ?? []
+    /// Переменные, от которых зависит, с каким Docker и каким хранилищем pnpm работать.
+    static let toolVariables = ["DOCKER_HOST", "DOCKER_CONTEXT", "PNPM_HOME", "XDG_DATA_HOME", "NPM_CONFIG_STORE_DIR"]
+
+    /// Окружение для `pnpm` и `docker` из оболочки владельца (разбор вывода `env`). `PATH` дополняется обычными местами
+    /// установки — на случай, если оболочка не ответила.
+    public static func toolEnvironment(env output: String, home: String) -> [String: String] {
+        var shell: [String: String] = [:]
+        for line in output.split(whereSeparator: \.isNewline) {
+            guard let equals = line.firstIndex(of: "=") else { continue }
+            shell[String(line[..<equals])] = String(line[line.index(after: equals)...])
+        }
         let usual = ["/opt/homebrew/bin", "/usr/local/bin", home + "/Library/pnpm", home + "/.local/share/pnpm", home + "/.volta/bin",
                      home + "/.docker/bin", home + "/.orbstack/bin", home + "/.rd/bin",
                      "/Applications/Docker.app/Contents/Resources/bin", "/usr/bin", "/bin"]
         var seen: Set<String> = []
-        return (shell + usual).filter { $0.hasPrefix("/") && seen.insert($0).inserted }.joined(separator: ":")
+        let path = ((shell["PATH"] ?? "").split(separator: ":").map(String.init) + usual)
+            .filter { $0.hasPrefix("/") && seen.insert($0).inserted }
+        var result = shell.filter { toolVariables.contains($0.key) && !$0.value.isEmpty }
+        result["PATH"] = path.joined(separator: ":")
+        return result
     }
 
     public static func sizeText(_ bytes: UInt64) -> String {
